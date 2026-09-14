@@ -15,7 +15,7 @@
 - **Status:** Active
 - **Repo:** https://github.com/birria-corp/truthsayer
 - **Live URL:** https://birria-corp.github.io/truthsayer/
-- **Current version:** v5.0
+- **Current version:** v5.2
 - **Stack:** Single-file HTML, vanilla JS, Firebase Firestore + Storage + Auth, GitHub Pages
 
 ---
@@ -68,6 +68,7 @@
 - **Two-row mobile layout** — flex-wrap at 600px; title preserved, topic hidden
 - **Sticky tab row**
 - **Modal** — full segment detail; audio players for Q/A and special audio; Edit mode for admin
+- **Edit modal** — closes only via ✕ button or Cancel; outside clicks do NOT close (fixed v5.2)
 - **Segment Builder** (admin only) — new segment form, audio upload to Storage, live segmentId preview
 - **Game tab** — random playable segment; Q/A audio playback; reveal on answer
 - **Export Library JSON** — exports full Firestore collection sorted by Ep # as dated JSON
@@ -100,6 +101,11 @@
 - Set via `node set-cors.js --key ./serviceAccountKey.json` from `Desktop\FirebaseLoad\`
 - Allows PUT/POST from `https://birria-corp.github.io`
 
+### Modal Close Behavior (v5.2)
+- `onclick="closeModal(event)"` removed from `.modal-overlay` div
+- Modal closes only via ✕ button (`closeModalDirect()`) or Cancel button in edit mode
+- Prevents accidental loss of unsaved edits when clicking in overlay padding area
+
 ---
 
 ## Segment Data Model
@@ -109,7 +115,6 @@
   "segmentId": "ep-321-the-fly-1986",
   "tsNumber": 163,
   "episodeNumber": 321,
-  "recordDate": "2026-08-XX",
   "airDate": "2026-09-XX",
   "film": "The Fly (1986)",
   "topic": "...",
@@ -130,6 +135,8 @@
   "updatedAt": "..."
 }
 ```
+
+Note: `recordDate` is deprecated — use `airDate` only.
 
 ---
 
@@ -160,6 +167,8 @@ None — audio migration complete as of 2026-09-04.
 
 | Version | Changes |
 |---------|---------|
+| v5.2 | Edit modal no longer closes on outside click — only closes via ✕ or Cancel button |
+| v5.1 | specialAudioUrl support in modal and edit UI; admin audio upload from Segment Builder |
 | v5.0 | Library default sort changed to Ep # (was TS #); TS # sort removed; Release Date added as sort option |
 | v4.9 | Mobile card two-row layout fix; topic hidden on mobile; CORS enabled for Storage browser uploads |
 | v4.8 | Sticky tab row; Game button; blue 🔊 speaker on audio cards; specialAudioUrl field support |
@@ -182,5 +191,5 @@ None — audio migration complete as of 2026-09-04.
 
 1. GitHub Desktop → Pull origin
 2. Copy updated files into repo folder
-3. Commit with message: `v5.0 — [description]`
+3. Commit with message: `v5.2 — [description]`
 4. Push origin → GitHub Pages auto-deploys (~2 min)

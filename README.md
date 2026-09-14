@@ -2,7 +2,7 @@
 
 A recurring segment on the podcast [Escape Hatch](https://www.escapehatch.fm). Each week, two plausible fictions and one true fact — the audience finds the truth.
 
-**Version:** 5.0
+**Version:** 5.2
 **Live:** https://birria-corp.github.io/truthsayer/
 
 ---
@@ -27,7 +27,7 @@ truthsayer/
 ├── index.html          — PWA app (all CSS + JS inline)
 ├── sw.js               — Service worker
 ├── manifest.json       — PWA manifest
-├── version.json        — { "version": "4.6" }
+├── version.json        — { "version": "5.2" }
 ├── icon.png            — App icon / tab favicon
 ├── logo-dashboard.jpg  — Library hero image
 ├── README.md
@@ -46,7 +46,6 @@ truthsayer/
 {
   "tsNumber": 162,
   "episodeNumber": 320,
-  "recordDate": "2026-08-29",
   "airDate": "2026-09-03",
   "film": "Film Title (Year)",
   "topic": "Topic / angle",
@@ -85,6 +84,8 @@ GitHub Desktop → Pull origin → copy updated files → Commit → Push origin
 
 | Version | Changes |
 |---------|---------|
+| v5.2 | Edit modal no longer closes on outside click — only closes via ✕ or Cancel button |
+| v5.1 | specialAudioUrl support in modal and edit UI; admin audio upload from Segment Builder |
 | v5.0 | Library default sort changed to Ep # (was TS #); TS # sort removed; Release Date added as sort option |
 | v4.9 | Mobile card fix — two-row layout on narrow screens (title no longer squeezed); topic hidden on mobile |
 | v4.8 | Sticky tab row; Game button (replaces Play, no arrow); blue 🔊 speaker button on cards with audio; specialAudioUrl field support (modal, edit UI, upload, game card) |
