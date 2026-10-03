@@ -1,0 +1,18 @@
+rules_version = '2';
+// ─────────────────────────────────────────────────────────────────────────
+// Truthsayer — Storage rules for segment audio (bucket zeptrack-f8720.firebasestorage.app)
+//
+// Reference copy so the rules live in the repo. Like firestore.rules, the
+// bucket is shared with ZepTrack: merge this `match /segments/...` block into
+// the existing ruleset in Firebase console → Storage → Rules rather than
+// deploying this file on its own.
+// ─────────────────────────────────────────────────────────────────────────
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /segments/{segmentDoc}/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null
+                   && request.auth.uid == 'ZbRaWy2Ld5MPG0AtzyElphKWUiZ2';
+    }
+  }
+}

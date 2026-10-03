@@ -1750,7 +1750,7 @@
   <div class="header-brand">
     <img src="icon.png" alt="Truthsayer" class="header-logo">
     <span class="header-title">Truthsayer</span>
-    <span class="header-version" id="app-version-display">v4.7</span>
+    <span class="header-version" id="app-version-display"></span>
   </div>
   <div class="header-right">
     <span id="auth-user"></span>
@@ -1781,7 +1781,7 @@
       <div class="settings-row">
         <div class="settings-row-info">
           <div class="settings-row-title">Version</div>
-          <div class="settings-row-sub" id="settings-version-text">v2.7 — checking for updates...</div>
+          <div class="settings-row-sub" id="settings-version-text">Checking for updates…</div>
         </div>
         <button class="btn btn-secondary btn-sm" id="update-btn" onclick="checkForUpdates()">Check for Updates</button>
       </div>
@@ -1795,6 +1795,13 @@
           <div class="settings-row-sub">Download all segments as a dated JSON file</div>
         </div>
         <button class="btn btn-secondary btn-sm" id="settings-export-btn" onclick="exportLibrary()">Download</button>
+      </div>
+      <div class="settings-row">
+        <div class="settings-row-info">
+          <div class="settings-row-title">Remove author emails</div>
+          <div class="settings-row-sub">One-time cleanup — deletes authorEmail from every segment (public-readable field)</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="settings-strip-email-btn" onclick="stripAuthorEmails()">Run</button>
       </div>
     </div>
 
@@ -1836,6 +1843,7 @@
       <select class="filter-select" id="archive-filter" onchange="filterArchive()">
         <option value="all">All segments</option>
         <option value="published">Published</option>
+        <option value="scheduled">Scheduled</option>
         <option value="draft">Drafts</option>
       </select>
     </div>
@@ -1869,7 +1877,7 @@
           <button class="bulk-mode-btn" id="mode-btn-edit" onclick="setBulkMode('edit')">Batch Edit</button>
         </div>
 
-        <p class="bulk-hint" id="bulk-hint-text">Drag a segments JSON onto the drop zone, or click to browse. Writes new segments to Firestore — skips duplicates.</p>
+        <p class="bulk-hint" id="bulk-hint-text">Drag a segments JSON onto the drop zone, or click to browse. Writes new segments to Firestore — skips duplicates (matched by segmentId or TS #).</p>
 
         <div class="drop-zone" id="drop-zone"
           ondragover="onDragOver(event)"
@@ -1982,10 +1990,6 @@
   </div>
 
 
-
-</main>
-
-
   <!-- ── THE GAME ── -->
   <div class="view" id="view-game">
     <div class="game-view" id="game-landing" style="display:flex">
@@ -2014,6 +2018,10 @@
     <div id="archive-full-list"><div class="empty-state"><div class="loading-spinner"></div></div></div>
   </div>
 
+</main>
+
+
+
 <!-- ── MODAL ── -->
 <div class="modal-overlay hidden" id="modal-overlay">
   <div class="modal" id="modal">
@@ -2021,16 +2029,18 @@
     <div class="modal-film" id="modal-film"></div>
     <div class="modal-meta" id="modal-meta"></div>
     <div class="segment-id-display" id="modal-segment-id"></div>
+    <div class="modal-view">
     <div id="modal-audio-special"></div>
     <p class="modal-section-label">Setup</p>
     <div id="modal-audio-q"></div>
     <div class="modal-fulltext" id="modal-setup"></div>
-    <p class="modal-section-label">Options</p>
+    <p class="modal-section-label" id="modal-label-options">Options</p>
     <div id="modal-entries"></div>
     <p class="modal-section-label">Reveal</p>
     <div id="modal-audio-a"></div>
     <div class="modal-fulltext modal-reveal" id="modal-reveal"></div>
     <div class="modal-actions" id="modal-actions"></div>
+    </div>
 
     <!-- EDIT MODE -->
     <div class="modal-edit" id="modal-edit-form">
@@ -2123,7 +2133,7 @@
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, collection, doc, addDoc, setDoc, getDocs, getDoc, deleteDoc, query, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, collection, doc, addDoc, setDoc, getDocs, getDoc, deleteDoc, query, where, orderBy, serverTimestamp, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
 
 const firebaseConfig = {
@@ -2161,6 +2171,7 @@ window._deleteDoc = deleteDoc;
 window._query = query;
 window._orderBy = orderBy;
 window._serverTimestamp = serverTimestamp;
+window._deleteField = deleteField;
 
 getRedirectResult(auth).catch(() => {});
 
@@ -2172,28 +2183,30 @@ onAuthStateChanged(auth, user => {
 
 window._loadSegments = async function() {
   try {
-    // Fetch all without orderBy to avoid index requirement; sort client-side
-    const snap = await getDocs(collection(db, 'segments'));
+    // Admin reads everything. Public reads only published + scheduled — the
+    // query must match the Firestore read rule (rules are not filters).
+    const admin = !!(window.isAdminUser && window.isAdminUser());
+    const src = admin
+      ? collection(db, 'segments')
+      : query(collection(db, 'segments'), where('status', 'in', ['published', 'scheduled']));
+    const snap = await getDocs(src);
     const all = [];
     snap.forEach(d => all.push({ id: d.id, ...d.data() }));
-    // Sort by episodeNumber ascending client-side
     all.sort((a, b) => (a.episodeNumber || 0) - (b.episodeNumber || 0));
-    // Filter drafts for non-admins
-    if (window.isAdminUser && window.isAdminUser()) {
-      window._allSegments = all;
-    } else {
-      window._allSegments = all.filter(s => s.status === 'published' || s.status === 'scheduled');
-    }
+    window._allSegments = admin ? all : all.filter(s => s.status === 'published' || s.status === 'scheduled');
     renderDashboard();
   } catch(e) {
     console.error('Load error', e);
+    const list = document.getElementById('recent-list');
+    if (list) list.innerHTML = '<div class="empty-state"><p>Could not load segments. Check your connection and reload.</p></div>';
+    if (window.toast) window.toast('Load failed: ' + e.message);
   }
 };
 </script>
 
 <script>
-const APP_VERSION = '5.2';
-  const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
+const APP_VERSION = '5.3';
+const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
 
 // ── AUTH ──
 function updateAuthUI(user) {
@@ -2294,51 +2307,6 @@ function autoIncrementEpisode() {
   }
 }
 
-// ── JSON IMPORT ──
-function importJSON() {
-  const raw = document.getElementById('json-import').value.trim();
-  const feedback = document.getElementById('import-feedback');
-  if (!raw) { feedback.innerHTML = '<p class="import-error">Paste a JSON block first.</p>'; return; }
-
-  let data;
-  try {
-    data = JSON.parse(raw);
-  } catch(e) {
-    feedback.innerHTML = '<p class="import-error">Invalid JSON — check for missing quotes or brackets.</p>';
-    return;
-  }
-
-  if (data.tsNumber) document.getElementById('f-ts-num').value = data.tsNumber;
-  if (data.episodeNumber) document.getElementById('f-ep-num').value = data.episodeNumber;
-  if (data.airDate) document.getElementById('f-air-date').value = data.airDate;
-  if (data.film) document.getElementById('f-film').value = data.film;
-  if (data.topic) document.getElementById('f-topic').value = data.topic;
-  if (data.variant) document.getElementById('f-variant').value = data.variant;
-  if (data.setupText) document.getElementById('f-setup').value = data.setupText;
-  if (data.revealText) document.getElementById('f-reveal').value = data.revealText;
-  if (data.fullText) {
-    document.getElementById('f-fulltext').value = data.fullText;
-    updateWordCount();
-  } else {
-    compileFullText();
-  }
-
-  if (data.entries && Array.isArray(data.entries)) {
-    entries = data.entries.map(e => ({ text: e.text || '', isTrue: !!e.isTrue }));
-    if (!entries.some(e => e.isTrue) && entries.length > 0) entries[0].isTrue = true;
-    renderEntries();
-  }
-
-  feedback.innerHTML = '<p class="import-success">✓ Loaded — review and edit below, then publish.</p>';
-  document.getElementById('json-import').value = '';
-  document.getElementById('f-film').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-function clearImport() {
-  document.getElementById('json-import').value = '';
-  document.getElementById('import-feedback').innerHTML = '';
-}
-
 // ── ENTRIES ──
 let entries = [];
 
@@ -2374,14 +2342,49 @@ function renderEntries() {
 
 function updateEntry(i, val) { entries[i].text = val; }
 function toggleTrueEntry(i, checked) { entries[i].isTrue = checked; renderEntries(); compileFullText(); }
-function setTrueEntry(i) { entries.forEach((e, idx) => e.isTrue = (idx === i)); renderEntries(); }
-function addEntry() { entries.push({ text: '', isTrue: false }); renderEntries(); }
+function addEntry() { entries.push({ text: '', isTrue: false }); renderEntries(); compileFullText(); }
 function removeEntry(i) {
   if (entries.length <= 2) return;
   const wasTrue = entries[i].isTrue;
   entries.splice(i, 1);
   if (wasTrue && entries.length > 0) entries[0].isTrue = true;
   renderEntries();
+  compileFullText();
+}
+
+// ── SHARED HELPERS ──
+function filmSlug(film) {
+  return (film || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+function buildSegmentId(epNum, tsNum, film) {
+  const slug = filmSlug(film);
+  if (!slug) return null;
+  return epNum ? `ep-${epNum}-${slug}` : tsNum ? `ts-${tsNum}-${slug}` : null;
+}
+// Local calendar date as YYYY-MM-DD (toISOString is UTC and rolls over at 7pm Central)
+function todayLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+// Scheduled segments whose airDate has arrived (local date) behave as published
+function effectiveStatus(s) {
+  if (s.status === 'scheduled' && s.airDate && s.airDate <= todayLocal()) return 'published';
+  return s.status;
+}
+function isEffectivelyPublished(s) { return effectiveStatus(s) === 'published'; }
+function isGamePlayable(s) {
+  return isEffectivelyPublished(s) &&
+    s.playable !== false &&
+    Array.isArray(s.entries) && s.entries.length >= 2 &&
+    s.entries.some(e => e.isTrue);
+}
+// Returns an error string, or '' when the entry set is valid for the variant
+function validateEntries(variant, list) {
+  const trues = (list || []).filter(e => e.isTrue).length;
+  if (variant === 'non-standard' || variant === 'multi-round') return '';
+  if (variant === 'standard' && trues !== 1) return 'Standard segments need exactly one correct option';
+  if (trues === 0) return 'At least one option must be marked as correct';
+  return '';
 }
 
 // ── WORD COUNT & COMPILE ──
@@ -2407,7 +2410,7 @@ function updateSegmentIdPreview() {
   const ep = document.getElementById('f-ep-num').value;
   const ts = document.getElementById('f-ts-num').value;
   const film = document.getElementById('f-film').value.trim();
-  const slug = film.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'film-title';
+  const slug = filmSlug(film) || 'film-title';
   const preview = ep ? `ep-${ep}-${slug}` : ts ? `ts-${ts}-${slug}` : `ep-???-${slug}`;
   const el = document.getElementById('segment-id-preview');
   if (el) el.textContent = preview;
@@ -2431,7 +2434,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function setDefaultDate() {
-  const iso = new Date().toISOString().split('T')[0];
+  const iso = todayLocal();
   const el = document.getElementById('f-air-date');
   if (el) el.value = iso;
 }
@@ -2441,7 +2444,9 @@ async function saveSegment(status) {
   if (!window._currentUser) { toast('Sign in to save segments'); return; }
   const film = document.getElementById('f-film').value.trim();
   if (!film) { toast('Film title is required'); return; }
-  if (entries.filter(e => e.isTrue).length === 0) { toast('At least one option must be marked as correct'); return; }
+  const variant = document.getElementById('f-variant').value;
+  const entryErr = validateEntries(variant, entries);
+  if (entryErr) { toast(entryErr); return; }
 
   const btnId = status === 'draft' ? 'btn-draft' : 'btn-publish';
   const btn = document.getElementById(btnId);
@@ -2450,22 +2455,27 @@ async function saveSegment(status) {
 
   try {
     compileFullText();
+    const tsNumber = parseInt(document.getElementById('f-ts-num').value) || null;
+    const episodeNumber = parseInt(document.getElementById('f-ep-num').value) || null;
+    const cleanEntries = entries
+      .map(e => ({ text: e.text.trim(), isTrue: e.isTrue }))
+      .filter(e => variant !== 'non-standard' || e.text);
     const data = {
-      tsNumber: parseInt(document.getElementById('f-ts-num').value) || null,
-      episodeNumber: parseInt(document.getElementById('f-ep-num').value) || null,
+      segmentId: buildSegmentId(episodeNumber, tsNumber, film),
+      tsNumber,
+      episodeNumber,
       airDate: document.getElementById('f-air-date').value || null,
       film,
       topic: document.getElementById('f-topic').value.trim(),
-      variant: document.getElementById('f-variant').value,
-      entries: entries.map(e => ({ text: e.text, isTrue: e.isTrue })),
+      variant,
+      entries: cleanEntries,
       setupText: (document.getElementById('f-setup')?.value || '').trim(),
       revealText: (document.getElementById('f-reveal')?.value || '').trim(),
       optionsText: entries.map((e, i) => `#${i+1} — ${e.text}`).join('\n'),
       fullText: document.getElementById('f-fulltext').value.trim(),
-      playable: true,
+      playable: cleanEntries.length >= 2 && cleanEntries.some(e => e.isTrue),
       status,
       authorUid: window._currentUser.uid,
-      authorEmail: window._currentUser.email,
       createdAt: window._serverTimestamp(),
       updatedAt: window._serverTimestamp()
     };
@@ -2532,7 +2542,7 @@ function sortSegments(segments, field, dir) {
 
 function renderDashboard() {
   const segments = window._allSegments || [];
-  const published = segments.filter(s => s.status === 'published');
+  const published = segments.filter(isEffectivelyPublished);
 
   const totalEl = document.getElementById('stat-total');
   const subEl = document.getElementById('stat-published-sub');
@@ -2543,7 +2553,6 @@ function renderDashboard() {
 }
 
 // ── ARCHIVE ──
-function renderArchive() { filterArchive(); }
 
 function isAdmin() {
   return !!(window._currentUser && ADMIN_UIDS.includes(window._currentUser.uid));
@@ -2557,15 +2566,6 @@ window.onAuthReady = function(user) {
   if (window._loadSegments) window._loadSegments();
 };
 
-function isEffectivelyPublished(s) {
-  // Scheduled segments with a past airDate are treated as published for public view
-  if (s.status === 'published') return true;
-  if (s.status === 'scheduled' && s.airDate) {
-    return new Date(s.airDate) <= new Date();
-  }
-  return false;
-}
-
 function filterArchive() {
   const q = (document.getElementById('archive-search')?.value || '').toLowerCase();
   const f = document.getElementById('archive-filter')?.value || 'all';
@@ -2578,7 +2578,7 @@ function filterArchive() {
       if (s.status === 'draft') return false;
       if (s.status === 'scheduled' && !isEffectivelyPublished(s)) return true; // show as coming soon
     }
-    if (f !== 'all' && s.status !== f) return false;
+    if (f !== 'all' && effectiveStatus(s) !== f) return false;
     if (!q) return true;
     return ['film','topic','trueStory','fullText'].some(k => (s[k] || '').toLowerCase().includes(q));
   });
@@ -2623,13 +2623,13 @@ function filterArchive() {
             ${s.topic ? `<span class="card-sep">·</span><span class="card-topic-inline">${esc(s.topic)}</span>` : ''}
           </div>
           <div class="card-actions">
-            ${(s.questionAudioUrl || s.revealAudioUrl || s.specialAudioUrl) ? `<button class="card-btn-audio" onclick="event.stopPropagation();${s.playable !== false && s.status === 'published' && s.entries && s.entries.some(e => e.isTrue) ? `previewGame('${s.id}')` : `openModal('${s.id}')`}" title="Has audio">🔊</button>` : ''}
-            ${s.playable !== false && s.status === 'published' && s.entries && s.entries.some(e => e.isTrue) ? `<button class="card-btn-play" onclick="event.stopPropagation();previewGame('${s.id}')">Game</button>` : ''}
+            ${(s.questionAudioUrl || s.revealAudioUrl || s.specialAudioUrl) ? `<button class="card-btn-audio" onclick="event.stopPropagation();${isGamePlayable(s) ? `previewGame('${s.id}')` : `openModal('${s.id}')`}" title="Has audio">🔊</button>` : ''}
+            ${isGamePlayable(s) ? `<button class="card-btn-play" onclick="event.stopPropagation();previewGame('${s.id}')">Game</button>` : ''}
             <button class="card-btn-view" onclick="event.stopPropagation();openModal('${s.id}')">View</button>
           </div>
           <div class="card-meta">
             <span class="card-airdate"><span>Air</span> ${formatDate(s.airDate)}</span>
-            <span class="card-status-bottom status-${s.status}">${s.status}</span>
+            <span class="card-status-bottom status-${esc(userIsAdmin ? s.status : effectiveStatus(s))}">${esc(userIsAdmin ? s.status : effectiveStatus(s))}</span>
           </div>
         </div>
       </div>`;
@@ -2643,12 +2643,7 @@ let _gameCurrentSegment = null;
 let _previewSourceId = null;
 
 function getPlayableSegments() {
-  return (window._allSegments || []).filter(s =>
-    s.status === 'published' &&
-    s.playable !== false &&
-    s.entries && s.entries.length >= 2 &&
-    s.entries.some(e => e.isTrue)
-  );
+  return (window._allSegments || []).filter(isGamePlayable);
 }
 
 function initGame() {
@@ -2659,7 +2654,10 @@ function initGame() {
 function startGame() {
   const playable = getPlayableSegments();
   if (!playable.length) { toast('No playable segments available'); return; }
-  const s = playable[Math.floor(Math.random() * playable.length)];
+  const pool = playable.length > 1 && _gameCurrentSegment
+    ? playable.filter(x => x.id !== _gameCurrentSegment.id)
+    : playable;
+  const s = pool[Math.floor(Math.random() * pool.length)];
   _gameCurrentSegment = s;
   renderGameCard(s);
   document.getElementById('game-landing').style.display = 'none';
@@ -2724,14 +2722,13 @@ function submitGameGuess() {
 
   const s = _gameCurrentSegment;
   const entries = s.entries || [];
-  const correctIndex = entries.findIndex(e => e.isTrue);
-  const isCorrect = window._gameSelected === correctIndex;
+  const isCorrect = !!entries[window._gameSelected]?.isTrue;
 
-  // Style pills and show indicators
+  // Style pills and show indicators — every true entry is marked correct
   document.querySelectorAll('#gc-entries .game-card-pill').forEach((p, i) => {
     p.disabled = true;
     const indicator = document.getElementById('gc-indicator-' + i);
-    if (i === correctIndex) {
+    if (entries[i]?.isTrue) {
       p.classList.add('correct');
       if (indicator) indicator.innerHTML = '<span class="gc-check">✓</span>';
     } else if (i === window._gameSelected && !isCorrect) {
@@ -2764,19 +2761,15 @@ function previewGame(id) {
   if (!s) return;
   _gameCurrentSegment = s;
   _previewSourceId = id;
-  closeModal();
+  closeModalDirect();
   showView('game');
-  // Wait for view to render then populate
-  setTimeout(() => {
-    renderGameCard(s);
-    const landing = document.getElementById('game-landing');
-    const playing = document.getElementById('game-playing');
-    if (landing) landing.style.display = 'none';
-    if (playing) playing.style.display = 'flex';
-    // Show exit preview button
-    const exitBtn = document.getElementById('exit-preview-btn');
-    if (exitBtn) exitBtn.style.display = 'inline-flex';
-  }, 50);
+  renderGameCard(s);
+  const landing = document.getElementById('game-landing');
+  const playing = document.getElementById('game-playing');
+  if (landing) landing.style.display = 'none';
+  if (playing) playing.style.display = 'flex';
+  const exitBtn = document.getElementById('exit-preview-btn');
+  if (exitBtn) exitBtn.style.display = 'inline-flex';
 }
 
 function exitPreview() {
@@ -2813,7 +2806,7 @@ function filterArchiveFull() {
       <div class="archive-full-header">
         <div class="archive-full-meta">
           <div class="archive-full-film" onclick="openModal('${s.id}')" style="cursor:pointer">${esc(s.film)}</div>
-          <div class="archive-full-sub">TS-${s.tsNumber || '?'} · Ep ${s.episodeNumber || '?'} · Air ${formatDate(s.airDate)} · <span class="card-status status-${s.status}">${s.status}</span>${s.playable === false ? ' · <span style="color:var(--muted)">non-playable</span>' : ''}</div>
+          <div class="archive-full-sub">TS-${s.tsNumber || '?'} · Ep ${s.episodeNumber || '?'} · Air ${formatDate(s.airDate)} · <span class="card-status status-${esc(s.status)}">${esc(s.status)}</span>${s.status === 'scheduled' && isEffectivelyPublished(s) ? ' <span style="color:var(--muted)">(live)</span>' : ''}${s.playable === false ? ' · <span style="color:var(--muted)">non-playable</span>' : ''}</div>
         </div>
         <button class="btn btn-secondary btn-sm" onclick="openModal('${s.id}')" style="flex-shrink:0">Edit</button>
       </div>
@@ -2834,7 +2827,7 @@ function openModal(id) {
 
   document.getElementById('modal-film').textContent = s.film || '';
   document.getElementById('modal-meta').innerHTML =
-    `${s.tsNumber ? 'TS-' + s.tsNumber : ''} ${s.episodeNumber ? '· Ep ' + s.episodeNumber : ''} · ${formatDate(s.recordDate) ? 'Rec ' + formatDate(s.recordDate) + ' · ' : ''}Air ${formatDate(s.airDate)} · ${s.variant || 'standard'} · <span class="card-status status-${s.status}">${s.status}</span>`;
+    `${s.tsNumber ? 'TS-' + s.tsNumber : ''} ${s.episodeNumber ? '· Ep ' + s.episodeNumber : ''} · Air ${formatDate(s.airDate)} · ${esc(s.variant || 'standard')} · <span class="card-status status-${esc(s.status)}">${esc(s.status)}</span>`;
   document.getElementById('modal-segment-id').textContent = s.segmentId || '';
 
   // Build guessing game UI
@@ -2863,6 +2856,9 @@ function openModal(id) {
         <span class="modal-entry-text">${esc(e.text)}${e.isTrue ? ' ✓' : ''}</span>
       </div>
     `).join('') || '<p style="color:var(--muted);font-size:0.9rem">No entries.</p>';
+  } else if (!(s.entries || []).length) {
+    // Non-standard / monologue: nothing to guess
+    entriesEl.innerHTML = '';
   } else {
     // Public gets guessing game
     const entries = s.entries || [];
@@ -2881,6 +2877,10 @@ function openModal(id) {
     window._gameState[id] = { selected: null, submitted: false, entries };
   }
 
+  const optLabel = document.getElementById('modal-label-options');
+  const hasOptions = (s.variant === 'multi-round' && (s.rounds || []).length) || (s.entries || []).length;
+  if (optLabel) optLabel.style.display = hasOptions ? '' : 'none';
+
   // Setup and Reveal — use stored fields if available, fall back to fullText
   const setupEl = document.getElementById('modal-setup');
   const revealEl = document.getElementById('modal-reveal');
@@ -2889,7 +2889,8 @@ function openModal(id) {
     if (revealEl) revealEl.textContent = s.revealText || '';
   } else {
     if (setupEl) setupEl.textContent = s.setupText || '';
-    if (revealEl) revealEl.textContent = '';
+    // Monologues have nothing to guess, so the reveal shows immediately
+    if (revealEl) revealEl.textContent = (s.entries || []).length ? '' : (s.revealText || '');
   }
 
   // Audio players in view mode
@@ -2898,7 +2899,8 @@ function openModal(id) {
   const aWrap = document.getElementById('modal-audio-a');
   if (spWrap) spWrap.innerHTML = s.specialAudioUrl ? makeAudioPlayer(s.specialAudioUrl, 'Special Audio', 'modal-special') : '';
   if (qWrap) qWrap.innerHTML = s.questionAudioUrl ? makeAudioPlayer(s.questionAudioUrl, 'Q Audio', 'modal-q') : '';
-  if (aWrap) aWrap.innerHTML = (isAdminUser && s.revealAudioUrl) ? makeAudioPlayer(s.revealAudioUrl, 'A Audio', 'modal-a') : '';
+  const showRevealNow = isAdminUser || !(s.entries || []).length;
+  if (aWrap) aWrap.innerHTML = (showRevealNow && s.revealAudioUrl) ? makeAudioPlayer(s.revealAudioUrl, 'A Audio', 'modal-a') : '';
 
   const actions = document.getElementById('modal-actions');
   actions.innerHTML = '';
@@ -2945,25 +2947,35 @@ function submitGuess(segId) {
   if (state.selected === null) { toast('Pick an answer first'); return; }
 
   state.submitted = true;
-  const correct = state.entries[state.selected]?.isTrue;
-  const correctIndex = state.entries.findIndex(e => e.isTrue);
+  const correct = !!state.entries[state.selected]?.isTrue;
+  const trueNums = state.entries.map((e, i) => e.isTrue ? '#' + (i + 1) : null).filter(Boolean);
   const s = (window._allSegments || []).find(x => x.id === segId);
 
-  // Style pills
+  // Style pills — every true entry is marked correct
   const pills = document.querySelectorAll(`#game-entries-${segId} .game-pill`);
   pills.forEach((p, i) => {
-    if (i === correctIndex) p.classList.add('correct');
-    else if (i === state.selected && !correct) p.classList.add('wrong');
+    p.disabled = true;
+    if (state.entries[i]?.isTrue) p.classList.add('correct');
+    else if (i === state.selected) p.classList.add('wrong');
   });
+  const submitBtn = document.querySelector('#modal-entries .game-submit');
+  if (submitBtn) submitBtn.style.display = 'none';
 
   // Show result
   const resultEl = document.getElementById(`game-result-${segId}`);
   if (resultEl) {
+    const tail = s?.trueStory ? ' ' + esc(s.trueStory) : '';
     resultEl.className = 'game-result show ' + (correct ? 'correct-result' : 'wrong-result');
     resultEl.innerHTML = correct
-      ? `<strong>That's right!</strong> ${esc(s?.trueStory || '')}`
-      : `<strong>Not quite.</strong> The true story was #${correctIndex + 1}. ${esc(s?.trueStory || '')}`;
+      ? `<strong>That's right!</strong>${tail}`
+      : `<strong>Not quite.</strong> The truth was ${trueNums.join(', ')}.${tail}`;
   }
+
+  // Reveal text + A audio unlock after the guess
+  const revealEl = document.getElementById('modal-reveal');
+  if (revealEl && s) revealEl.textContent = s.revealText || '';
+  const aWrap = document.getElementById('modal-audio-a');
+  if (aWrap && s?.revealAudioUrl) aWrap.innerHTML = makeAudioPlayer(s.revealAudioUrl, 'A Audio', 'modal-a');
 }
 
 
@@ -2982,13 +2994,19 @@ function enterEditMode(s) {
   document.getElementById('edit-status').value = s.status || 'published';
   document.getElementById('edit-playable').checked = s.playable !== false;
 
-  if (s.variant === 'multi-round') {
-    renderEditRounds(s.rounds || []);
-  } else {
-    renderEditEntries(s.entries || []);
-  }
+  // Per-segment editor state — never carry another segment's entries/rounds
+  window._editEntries = (s.entries || []).map(e => ({ ...e }));
+  window._editRounds = (s.rounds || []).map(r => ({ ...r, options: (r.options || []).map(o => ({ ...o })) }));
+  renderEditorForVariant(s.variant || 'standard');
+  const variantSel = document.getElementById('edit-variant');
+  variantSel.onchange = () => renderEditorForVariant(variantSel.value);
   renderAudioUploadUI(s);
   document.getElementById('modal-edit-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderEditorForVariant(variant) {
+  if (variant === 'multi-round') renderEditRounds(window._editRounds || []);
+  else renderEditEntries(window._editEntries || []);
 }
 
 // ── MULTI-ROUND EDITOR ──
@@ -3045,7 +3063,7 @@ function renderEditEntries(entryList) {
       <div class="edit-entry-fields">
         <textarea class="modal-edit-input" rows="2" style="min-height:0;font-family:var(--font-body)" oninput="window._editEntries[${i}].text=this.value">${esc(e.text)}</textarea>
         <label class="edit-entry-true">
-          <input type="checkbox" ${e.isTrue ? 'checked' : ''} onchange="window._editEntries[${i}].isTrue=this.checked; compileEditFullText(window._editEntries);">
+          <input type="checkbox" ${e.isTrue ? 'checked' : ''} onchange="window._editEntries[${i}].isTrue=this.checked;">
           <span>Correct Option</span>
         </label>
       </div>
@@ -3061,23 +3079,11 @@ function renderEditEntries(entryList) {
   container.appendChild(addBtn);
 }
 
-function setEditTrue(i) {
-  window._editEntries.forEach((e, idx) => e.isTrue = (idx === i));
-  renderEditEntries(window._editEntries);
-}
-
-function compileEditFullText(entries) {
-  const setup = (document.getElementById('edit-setup')?.value || '').trim();
-  const reveal = (document.getElementById('edit-reveal')?.value || '').trim();
-  const opts = (entries || window._editEntries || []).map((e, i) => `#${i+1} — ${e.text}`).join('\n');
-  const full = [setup, opts, reveal].filter(Boolean).join('\n\n');
-}
-
 function removeEditEntry(i) {
   if (window._editEntries.length <= 2) return;
   const wasTrue = window._editEntries[i].isTrue;
   window._editEntries.splice(i, 1);
-  if (wasTrue) window._editEntries[0].isTrue = true;
+  if (wasTrue && window._editEntries.length) window._editEntries[0].isTrue = true;
   renderEditEntries(window._editEntries);
 }
 
@@ -3088,6 +3094,10 @@ function cancelEdit() {
 
 async function saveEdit() {
   if (!window._currentUser || !window._editingId) return;
+  const variant = document.getElementById('edit-variant').value;
+  const entryErr = validateEntries(variant, window._editEntries);
+  if (entryErr) { toast(entryErr); return; }
+
   const btn = document.getElementById('edit-save-btn');
   btn.disabled = true;
   btn.textContent = 'Saving...';
@@ -3095,13 +3105,9 @@ async function saveEdit() {
   const epNum = parseInt(document.getElementById('edit-ep-num').value) || null;
   const tsNum = parseInt(document.getElementById('edit-ts-num').value) || null;
   const film = document.getElementById('edit-film').value.trim();
-  const filmSlug = film.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const segmentId = epNum
-    ? `ep-${epNum}-${filmSlug}`
-    : tsNum ? `ts-${tsNum}-${filmSlug}` : null;
+  const segmentId = buildSegmentId(epNum, tsNum, film) || window._editingSegment?.segmentId || null;
 
   try {
-    const variant = document.getElementById('edit-variant').value;
     const setupText = (document.getElementById('edit-setup')?.value || '').trim();
     const revealText = (document.getElementById('edit-reveal')?.value || '').trim();
     const isMultiRound = variant === 'multi-round';
@@ -3115,7 +3121,6 @@ async function saveEdit() {
       film,
       topic: document.getElementById('edit-topic').value.trim(),
       variant,
-      entries: isMultiRound ? [] : window._editEntries,
       setupText,
       revealText,
       optionsText,
@@ -3125,7 +3130,9 @@ async function saveEdit() {
       segmentId,
       updatedAt: window._serverTimestamp()
     };
-    if (isMultiRound && window._editRounds) payload.rounds = window._editRounds;
+    // Multi-round writes rounds and leaves entries untouched; other variants write entries
+    if (isMultiRound) payload.rounds = window._editRounds || [];
+    else payload.entries = (window._editEntries || []).map(e => ({ text: e.text, isTrue: !!e.isTrue }));
     await window._setDoc(ref, payload, { merge: true });
 
     toast('Saved ✓');
@@ -3140,11 +3147,6 @@ async function saveEdit() {
   }
 }
 
-function closeModal(e) {
-  if (!e || (e.target && e.target.id === 'modal-overlay')) {
-    closeModalDirect();
-  }
-}
 function closeModalDirect() {
   document.getElementById('modal-overlay').classList.add('hidden');
   // Pause any playing audio
@@ -3152,8 +3154,6 @@ function closeModalDirect() {
 }
 
 // ── AUDIO PLAYER ──
-window._audioEls = {};
-
 function makeAudioPlayer(url, label, id) {
   return `
     <div class="audio-player" id="audio-player-${id}">
@@ -3179,7 +3179,11 @@ function toggleAudio(id) {
   // Pause all others
   document.querySelectorAll('.audio-el').forEach(a => { if (a.id !== 'audio-el-' + id) { a.pause(); } });
   document.querySelectorAll('.audio-play-btn').forEach(b => { if (b.id !== 'audio-play-btn-' + id) b.textContent = '▶'; });
-  if (el.paused) { el.play(); if (btn) btn.textContent = '⏸'; }
+  if (el.paused) {
+    if (btn) btn.textContent = '⏸';
+    const pr = el.play();
+    if (pr && pr.catch) pr.catch(err => { if (btn) btn.textContent = '▶'; toast('Audio failed: ' + err.message); });
+  }
   else { el.pause(); if (btn) btn.textContent = '▶'; }
 }
 
@@ -3294,9 +3298,9 @@ function renderAudioUploadUI(s) {
   };
 
   container.innerHTML =
-    makeRow('special', 'Special Audio', s.specialAudioUrl || '') +
     makeRow('question', 'Q Audio', s.questionAudioUrl || '') +
-    makeRow('reveal', 'A Audio', s.revealAudioUrl || '');
+    makeRow('reveal', 'A Audio', s.revealAudioUrl || '') +
+    makeRow('special', 'Special Audio', s.specialAudioUrl || '');
 }
 
 async function deleteSegment(id) {
@@ -3308,8 +3312,6 @@ async function deleteSegment(id) {
     toast('Deleted');
   } catch(e) { toast('Delete failed: ' + e.message); }
 }
-
-function loadSegments() { if (window._loadSegments) window._loadSegments(); }
 
 // ── SETTINGS PANEL ──
 function toggleSettings() {
@@ -3377,24 +3379,6 @@ async function checkForUpdates() {
 }
 
 // ── LIBRARY EXPORT ──
-function toggleExport() {
-  const body = document.getElementById('export-body');
-  const btn = document.getElementById('export-toggle-btn');
-  const isHidden = body.classList.contains('hidden');
-  body.classList.toggle('hidden', !isHidden);
-  btn.classList.toggle('open', isHidden);
-  btn.textContent = (isHidden ? '▼' : '▶') + ' Export Library JSON';
-}
-
-function forceRefresh() {
-  if ('serviceWorker' in navigator) {
-    caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k))))
-      .then(() => { toast('Cache cleared — reloading...'); setTimeout(() => location.reload(true), 800); });
-  } else {
-    location.reload(true);
-  }
-}
-
 async function exportLibrary() {
   if (!window._currentUser) { toast('Sign in to export'); return; }
 
@@ -3408,15 +3392,16 @@ async function exportLibrary() {
     snap.forEach(d => {
       const data = d.data();
       const { authorUid, authorEmail, createdAt, updatedAt, ...exportData } = data;
-      segments.push(exportData);
+      // _docId lets Batch Edit target segments that have no tsNumber
+      segments.push({ _docId: d.id, ...exportData });
     });
-    segments.sort((a, b) => (a.tsNumber || 0) - (b.tsNumber || 0));
+    segments.sort((a, b) => (a.episodeNumber || 0) - (b.episodeNumber || 0));
 
     const json = JSON.stringify(segments, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const date = new Date().toISOString().split('T')[0];
+    const date = todayLocal();
     a.href = url;
     a.download = 'truthsayer-library-' + date + '.json';
     document.body.appendChild(a);
@@ -3433,6 +3418,28 @@ async function exportLibrary() {
 }
 
 
+async function stripAuthorEmails() {
+  if (!isAdmin()) { toast('Admin only'); return; }
+  if (!confirm('Delete the authorEmail field from every segment?')) return;
+  const btn = document.getElementById('settings-strip-email-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Running...'; }
+  let n = 0;
+  try {
+    const snap = await window._getDocs(window._collection(window._db, 'segments'));
+    const targets = [];
+    snap.forEach(d => { if ('authorEmail' in d.data()) targets.push(d.id); });
+    for (const id of targets) {
+      await window._setDoc(window._doc(window._db, 'segments', id), { authorEmail: window._deleteField() }, { merge: true });
+      n++;
+    }
+    toast('Removed authorEmail from ' + n + ' segments ✓');
+  } catch(e) {
+    toast('Cleanup failed after ' + n + ': ' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Run'; }
+  }
+}
+
 // ── BULK IMPORT / BATCH EDIT ──
 let bulkSegments = null;
 let bulkMode = 'import'; // 'import' | 'edit'
@@ -3447,13 +3454,13 @@ function setBulkMode(mode) {
   const btn = document.getElementById('bulk-import-btn');
 
   if (mode === 'import') {
-    hint.textContent = 'Drag a segments JSON onto the drop zone, or click to browse. Writes new segments to Firestore — skips duplicates.';
+    hint.textContent = 'Drag a segments JSON onto the drop zone, or click to browse. Writes new segments to Firestore — skips duplicates (matched by segmentId or TS #).';
     label.textContent = 'Drop JSON batch file here';
-    btn.textContent = bulkSegments ? 'Import Batch' : 'Import Batch';
+    btn.textContent = 'Import Batch';
   } else {
-    hint.textContent = 'Drag a segments JSON onto the drop zone. Finds existing segments by tsNumber and updates their fields. Does not create new documents.';
+    hint.textContent = 'Drag a segments JSON onto the drop zone. Matches each row by _docId, then segmentId, then tsNumber, and merges only the fields in the row. Does not create new documents.';
     label.textContent = 'Drop JSON edit file here';
-    btn.textContent = bulkSegments ? 'Run Batch Edit' : 'Run Batch Edit';
+    btn.textContent = 'Run Batch Edit';
   }
 
   clearBulk();
@@ -3534,35 +3541,46 @@ async function runBulkImport() {
 
   bulkLog('Checking for existing segments...', 'info');
   const existingNums = new Set();
+  const existingIds = new Set();
   try {
     const snap = await window._getDocs(window._collection(window._db, 'segments'));
-    snap.forEach(d => { const n = d.data().tsNumber; if (n) existingNums.add(n); });
-    bulkLog('Found ' + existingNums.size + ' existing segments in Firestore.', 'info');
+    snap.forEach(d => {
+      const data = d.data();
+      if (data.tsNumber) existingNums.add(data.tsNumber);
+      if (data.segmentId) existingIds.add(data.segmentId);
+    });
+    bulkLog('Found ' + snap.size + ' existing segments in Firestore.', 'info');
   } catch(e) {
-    bulkLog('Warning: could not check existing segments — ' + e.message, 'err');
+    bulkLog('Could not check existing segments — import aborted: ' + e.message, 'err');
+    btn.disabled = false;
+    btn.textContent = 'Import Batch';
+    return;
   }
 
   let success = 0, skipped = 0, failed = 0;
 
   for (let i = 0; i < bulkSegments.length; i++) {
-    const seg = bulkSegments[i];
+    const { _docId, id: _ignoredId, authorEmail: _ignoredEmail, ...seg } = bulkSegments[i];
     const label = seg.film || 'Segment ' + (i+1);
     const tsNum = seg.tsNumber;
+    const segId = seg.segmentId || buildSegmentId(seg.episodeNumber, seg.tsNumber, seg.film);
 
-    if (tsNum && existingNums.has(tsNum)) {
+    if ((tsNum && existingNums.has(tsNum)) || (segId && existingIds.has(segId))) {
       skipped++;
       bulkLog('— [' + (i+1) + '/' + bulkSegments.length + '] SKIP (exists) ' + label, 'info');
     } else {
       try {
         await window._addDoc(window._collection(window._db, 'segments'), {
           ...seg,
+          segmentId: segId,
+          status: seg.status || 'draft',
           authorUid: window._currentUser.uid,
-          authorEmail: window._currentUser.email,
           createdAt: window._serverTimestamp(),
           updatedAt: window._serverTimestamp()
         });
         success++;
         if (tsNum) existingNums.add(tsNum);
+        if (segId) existingIds.add(segId);
         bulkLog('✓ [' + (i+1) + '/' + bulkSegments.length + '] ' + label, 'ok');
       } catch(e) {
         failed++;
@@ -3601,16 +3619,19 @@ async function runBatchEdit() {
   document.getElementById('bulk-progress-wrap').classList.remove('hidden');
   document.getElementById('bulk-log').innerHTML = '';
 
-  // Build tsNumber → docId map from existing segments
+  // Index existing docs by docId, segmentId and tsNumber
   bulkLog('Loading existing segments...', 'info');
-  const tsToDocId = {};
+  const byDocId = {}, bySegId = {}, byTs = {};
+  const dupTs = new Set(), dupSegId = new Set();
   try {
     const snap = await window._getDocs(window._collection(window._db, 'segments'));
     snap.forEach(d => {
-      const n = d.data().tsNumber;
-      if (n) tsToDocId[n] = d.id;
+      const data = d.data();
+      byDocId[d.id] = data;
+      if (data.segmentId) { if (bySegId[data.segmentId]) dupSegId.add(data.segmentId); bySegId[data.segmentId] = d.id; }
+      if (data.tsNumber) { if (byTs[data.tsNumber]) dupTs.add(data.tsNumber); byTs[data.tsNumber] = d.id; }
     });
-    bulkLog('Found ' + Object.keys(tsToDocId).length + ' existing segments to match against.', 'info');
+    bulkLog('Found ' + snap.size + ' existing segments to match against.', 'info');
   } catch(e) {
     bulkLog('Error loading segments: ' + e.message, 'err');
     btn.disabled = false;
@@ -3622,30 +3643,39 @@ async function runBatchEdit() {
 
   for (let i = 0; i < bulkSegments.length; i++) {
     const seg = bulkSegments[i];
-    const label = (seg.film || 'Segment ' + (i+1)) + (seg.tsNumber ? ' (TS-' + seg.tsNumber + ')' : '');
     const tsNum = seg.tsNumber;
+    const label = (seg.film || seg.segmentId || 'Segment ' + (i+1)) + (tsNum ? ' (TS-' + tsNum + ')' : '');
 
-    if (!tsNum || !tsToDocId[tsNum]) {
+    // Match priority: _docId → segmentId → tsNumber
+    let docId = null, via = '';
+    if (seg._docId && byDocId[seg._docId]) { docId = seg._docId; via = 'docId'; }
+    else if (seg.segmentId && bySegId[seg.segmentId] && !dupSegId.has(seg.segmentId)) { docId = bySegId[seg.segmentId]; via = 'segmentId'; }
+    else if (tsNum && byTs[tsNum] && !dupTs.has(tsNum)) { docId = byTs[tsNum]; via = 'TS #'; }
+
+    if (!docId) {
+      const dup = (seg.segmentId && dupSegId.has(seg.segmentId)) || (tsNum && dupTs.has(tsNum));
       notFound++;
-      bulkLog('— [' + (i+1) + '/' + bulkSegments.length + '] NOT FOUND — ' + label, 'info');
+      bulkLog('— [' + (i+1) + '/' + bulkSegments.length + '] ' + (dup ? 'AMBIGUOUS (duplicate key — add _docId) — ' : 'NOT FOUND — ') + label, 'info');
     } else {
       try {
-        // Generate segmentId if episode number present
-        const epNum = seg.episodeNumber || null;
-        const film = seg.film || '';
-        const filmSlug = film.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-        const segmentId = epNum
-          ? `ep-${epNum}-${filmSlug}`
-          : tsNum ? `ts-${tsNum}-${filmSlug}` : null;
-
-        const { _matchTs, _old_ts, ...cleanSeg } = seg;
+        const { _docId, _matchTs, _old_ts, id: _ignoredId, authorEmail: _ignoredEmail, ...cleanSeg } = seg;
         const updateData = { ...cleanSeg, updatedAt: window._serverTimestamp() };
-        if (segmentId) updateData.segmentId = segmentId;
 
-        const ref = window._doc(window._db, 'segments', tsToDocId[tsNum]);
+        // Rebuild segmentId only when the row changes an identity field and
+        // doesn't supply segmentId itself. Fill gaps from the existing doc so
+        // a partial row never produces a truncated id like "ts-163-".
+        const touchesIdentity = ['film', 'episodeNumber', 'tsNumber'].some(k => k in seg);
+        if (touchesIdentity && !('segmentId' in seg)) {
+          const cur = byDocId[docId] || {};
+          const merged = { ...cur, ...cleanSeg };
+          const rebuilt = buildSegmentId(merged.episodeNumber, merged.tsNumber, merged.film);
+          if (rebuilt) updateData.segmentId = rebuilt;
+        }
+
+        const ref = window._doc(window._db, 'segments', docId);
         await window._setDoc(ref, updateData, { merge: true });
         success++;
-        bulkLog('✓ [' + (i+1) + '/' + bulkSegments.length + '] Updated ' + label, 'ok');
+        bulkLog('✓ [' + (i+1) + '/' + bulkSegments.length + '] Updated ' + label + ' (matched by ' + via + ')', 'ok');
       } catch(e) {
         failed++;
         bulkLog('✗ [' + (i+1) + '/' + bulkSegments.length + '] ' + label + ' — ' + e.message, 'err');
@@ -3713,6 +3743,7 @@ function esc(str) {
   return (str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 </script>
+<script src="sw-register.js"></script>
 
 </body>
 </html>

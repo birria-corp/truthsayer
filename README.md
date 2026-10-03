@@ -2,7 +2,7 @@
 
 A recurring segment on the podcast [Escape Hatch](https://www.escapehatch.fm). Each week, two plausible fictions and one true fact — the audience finds the truth.
 
-**Version:** 5.2
+**Version:** 5.3
 **Live:** https://birria-corp.github.io/truthsayer/
 
 ---
@@ -25,9 +25,12 @@ A recurring segment on the podcast [Escape Hatch](https://www.escapehatch.fm). E
 ```
 truthsayer/
 ├── index.html          — PWA app (all CSS + JS inline)
-├── sw.js               — Service worker
+├── sw.js               — Service worker (same-origin GET only)
+├── sw-register.js      — Registers sw.js (loaded by index.html)
+├── firestore.rules     — Reference copy of segments rules (merge in console — shared project)
+├── storage.rules       — Reference copy of Storage audio rules (merge in console)
 ├── manifest.json       — PWA manifest
-├── version.json        — { "version": "5.2" }
+├── version.json        — { "version": "5.3" }
 ├── icon.png            — App icon / tab favicon
 ├── logo-dashboard.jpg  — Library hero image
 ├── README.md
@@ -69,14 +72,17 @@ truthsayer/
 - **Firestore collection:** segments
 - **Storage bucket:** gs://zeptrack-f8720.firebasestorage.app
 - **Auth:** Google sign-in, admin UID gated writes
-- **Read:** Public
+- **Read:** Public for published + scheduled; drafts admin-only
 - **Hosting:** GitHub Pages (birria-corp.github.io/truthsayer)
 
 ---
 
 ## Update Workflow
 
-GitHub Desktop → Pull origin → copy updated files → Commit → Push origin
+1. GitHub Desktop → **Pull origin** first
+2. Copy updated files into the repo folder
+3. Commit → Push origin (GitHub Pages deploys in ~2 min)
+4. Rules changes: paste the `segments` block into Firebase console → Firestore → Rules (don't deploy `firestore.rules` alone — ZepTrack shares the project)
 
 ---
 
@@ -84,6 +90,7 @@ GitHub Desktop → Pull origin → copy updated files → Commit → Push origin
 
 | Version | Changes |
 |---------|---------|
+| v5.3 | Batch Edit matches by _docId → segmentId → TS # and no longer truncates segmentId on partial rows; export includes _docId and sorts by Ep #; Builder saves segmentId; edit validation (standard = exactly one correct option); variant switch keeps options; Game and modal score multi-true variants correctly; public modal shows reveal text + A audio after a guess; monologues hide the empty guess UI; scheduled segments go live by local date everywhere (Game, filters, counts); service worker now registered and limited to same-origin GET; edit mode hides view content; Game/Archive moved inside main; public reads limited to published + scheduled; authorEmail no longer written (Settings → Remove author emails); Q/A upload rows above Special; dead code removed |
 | v5.2 | Edit modal no longer closes on outside click — only closes via ✕ or Cancel button |
 | v5.1 | specialAudioUrl support in modal and edit UI; admin audio upload from Segment Builder |
 | v5.0 | Library default sort changed to Ep # (was TS #); TS # sort removed; Release Date added as sort option |

@@ -15,7 +15,7 @@
 - **Status:** Active
 - **Repo:** https://github.com/birria-corp/truthsayer
 - **Live URL:** https://birria-corp.github.io/truthsayer/
-- **Current version:** v5.2
+- **Current version:** v5.3
 - **Stack:** Single-file HTML, vanilla JS, Firebase Firestore + Storage + Auth, GitHub Pages
 
 ---
@@ -56,8 +56,9 @@
 - `draft` — hidden from public; visible to admin only
 
 ### Game Mode
-- Random published segment with audio (questionAudioUrl or specialAudioUrl required)
-- Game button condition: `playable !== false && status === 'published' && entries.some(e => e.isTrue)`
+- Random playable segment (audio not required); avoids repeating the previous segment
+- `isGamePlayable(s)`: effectively published (published, or scheduled with airDate ≤ local today) && `playable !== false` && ≥2 entries && at least one `isTrue`
+- Scoring uses the picked entry's `isTrue`; every true entry is highlighted (handles all-true / list variants)
 
 ---
 
@@ -68,10 +69,13 @@
 - **Two-row mobile layout** — flex-wrap at 600px; title preserved, topic hidden
 - **Sticky tab row**
 - **Modal** — full segment detail; audio players for Q/A and special audio; Edit mode for admin
-- **Edit modal** — closes only via ✕ button or Cancel; outside clicks do NOT close (fixed v5.2)
-- **Segment Builder** (admin only) — new segment form, audio upload to Storage, live segmentId preview
+- **Public modal** — guess first; reveal text + A audio unlock after submit; monologues (no entries) show setup + reveal with no guess UI
+- **Edit modal** — closes only via ✕ button or Cancel; outside clicks do NOT close (v5.2); view content hidden while editing (v5.3)
+- **Edit audio rows** — Q Audio, A Audio, then Special Audio; upload/replace/remove per row
+- **Segment Builder** (admin only) — new segment form, live segmentId preview, saves segmentId. Audio upload lives in the Edit modal, not the Builder
+- **Settings → Remove author emails** — one-time cleanup that deletes `authorEmail` from every doc
 - **Game tab** — random playable segment; Q/A audio playback; reveal on answer
-- **Export Library JSON** — exports full Firestore collection sorted by Ep # as dated JSON
+- **Export Library JSON** — exports full collection sorted by Ep # as dated JSON; each row carries `_docId`
 - **Auto-update checker** — compares APP_VERSION against version.json on mount
 
 ---
@@ -93,9 +97,16 @@
 - Archive (admin): `episodeNumber` descending
 - Initial load: sorted by `episodeNumber` ascending
 
-### Firestore Rules
-- Public: `allow read: if true`
-- Write: `allow write: if request.auth.uid == 'ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'`
+### Firestore Rules (v5.3)
+- Read: admin, or `resource.data.status in ['published','scheduled']`
+- Write: admin UID only
+- Public client query uses `where('status','in',['published','scheduled'])` to match — rules are not filters
+- **Shared project:** zeptrack-f8720 also hosts ZepTrack. Never deploy `firestore.rules` / `storage.rules` alone — merge the `segments` blocks in the console
+
+### Bulk Import / Batch Edit (v5.3)
+- **Import New** — adds docs; skips rows whose segmentId or tsNumber already exists; fills segmentId, defaults status to draft
+- **Batch Edit** — matches `_docId` → `segmentId` → `tsNumber`; merges only fields present in the row; rebuilds segmentId only when the row changes film/episodeNumber/tsNumber without supplying segmentId; duplicate keys are reported as AMBIGUOUS
+- New segments always go through Import New
 
 ### Storage CORS
 - Set via `node set-cors.js --key ./serviceAccountKey.json` from `Desktop\FirebaseLoad\`
@@ -159,7 +170,9 @@ Note: `recordDate` is deprecated — use `airDate` only.
 
 ## Open Items
 
-None — audio migration complete as of 2026-09-04.
+- Paste the v5.3 `segments` read rule into Firebase console (after deploying v5.3 — the old open rule still accepts the new query)
+- Run Settings → Remove author emails once
+- Confirm in DevTools → Application that sw.js registers on the live site
 
 ---
 
@@ -167,6 +180,7 @@ None — audio migration complete as of 2026-09-04.
 
 | Version | Changes |
 |---------|---------|
+| v5.3 | Batch Edit matches by _docId → segmentId → TS # and no longer truncates segmentId on partial rows; export includes _docId and sorts by Ep #; Builder saves segmentId; edit validation (standard = exactly one correct option); variant switch keeps options; Game and modal score multi-true variants correctly; public modal shows reveal text + A audio after a guess; monologues hide the empty guess UI; scheduled segments go live by local date everywhere (Game, filters, counts); service worker now registered and limited to same-origin GET; edit mode hides view content; Game/Archive moved inside main; public reads limited to published + scheduled; authorEmail no longer written (Settings → Remove author emails); Q/A upload rows above Special; dead code removed |
 | v5.2 | Edit modal no longer closes on outside click — only closes via ✕ or Cancel button |
 | v5.1 | specialAudioUrl support in modal and edit UI; admin audio upload from Segment Builder |
 | v5.0 | Library default sort changed to Ep # (was TS #); TS # sort removed; Release Date added as sort option |
@@ -191,5 +205,5 @@ None — audio migration complete as of 2026-09-04.
 
 1. GitHub Desktop → Pull origin
 2. Copy updated files into repo folder
-3. Commit with message: `v5.2 — [description]`
+3. Commit with message: `v5.3 — [description]`
 4. Push origin → GitHub Pages auto-deploys (~2 min)
