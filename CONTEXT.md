@@ -15,7 +15,7 @@
 - **Status:** Active
 - **Repo:** https://github.com/birria-corp/truthsayer
 - **Live URL:** https://birria-corp.github.io/truthsayer/
-- **Current version:** v5.3
+- **Current version:** v5.4
 - **Stack:** Single-file HTML, vanilla JS, Firebase Firestore + Storage + Auth, GitHub Pages
 
 ---
@@ -107,6 +107,7 @@
 - **Import New** — adds docs; skips rows whose segmentId or tsNumber already exists; fills segmentId, defaults status to draft
 - **Batch Edit** — matches `_docId` → `segmentId` → `tsNumber`; merges only fields present in the row; rebuilds segmentId only when the row changes film/episodeNumber/tsNumber without supplying segmentId; duplicate keys are reported as AMBIGUOUS
 - New segments always go through Import New
+- Input: drop/browse a .json file, or paste JSON into the textarea (array or single object; ``` fences stripped). Parses live; button enables only on valid JSON. Paste text survives an Import/Edit mode switch
 
 ### Storage CORS
 - Set via `node set-cors.js --key ./serviceAccountKey.json` from `Desktop\FirebaseLoad\`
@@ -180,6 +181,7 @@ Note: `recordDate` is deprecated — use `airDate` only.
 
 | Version | Changes |
 |---------|---------|
+| v5.4 | Import New and Batch Edit accept pasted JSON (array or single object, ``` fences stripped) as well as a dropped file; live validation shows segment count or the parse error before submit |
 | v5.3 | Batch Edit matches by _docId → segmentId → TS # and no longer truncates segmentId on partial rows; export includes _docId and sorts by Ep #; Builder saves segmentId; edit validation (standard = exactly one correct option); variant switch keeps options; Game and modal score multi-true variants correctly; public modal shows reveal text + A audio after a guess; monologues hide the empty guess UI; scheduled segments go live by local date everywhere (Game, filters, counts); service worker now registered and limited to same-origin GET; edit mode hides view content; Game/Archive moved inside main; public reads limited to published + scheduled; authorEmail no longer written (Settings → Remove author emails); Q/A upload rows above Special; dead code removed |
 | v5.2 | Edit modal no longer closes on outside click — only closes via ✕ or Cancel button |
 | v5.1 | specialAudioUrl support in modal and edit UI; admin audio upload from Segment Builder |
@@ -205,5 +207,5 @@ Note: `recordDate` is deprecated — use `airDate` only.
 
 1. GitHub Desktop → Pull origin
 2. Copy updated files into repo folder
-3. Commit with message: `v5.3 — [description]`
+3. Commit with message: `v5.4 — [description]`
 4. Push origin → GitHub Pages auto-deploys (~2 min)

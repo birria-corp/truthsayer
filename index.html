@@ -698,6 +698,33 @@
     min-height: 1.2rem;
   }
 
+  .bulk-file-name.err { color: var(--danger); }
+
+  .bulk-or {
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    text-align: center;
+    margin: 0.75rem 0 0.5rem;
+  }
+
+  .bulk-paste {
+    width: 100%;
+    min-height: 140px;
+    resize: vertical;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    box-sizing: border-box;
+  }
+  .bulk-paste:focus { outline: none; border-color: var(--gold); }
+
   .bulk-progress-wrap { margin-top: 0.875rem; }
   .bulk-progress-wrap.hidden { display: none; }
 
@@ -1877,7 +1904,7 @@
           <button class="bulk-mode-btn" id="mode-btn-edit" onclick="setBulkMode('edit')">Batch Edit</button>
         </div>
 
-        <p class="bulk-hint" id="bulk-hint-text">Drag a segments JSON onto the drop zone, or click to browse. Writes new segments to Firestore — skips duplicates (matched by segmentId or TS #).</p>
+        <p class="bulk-hint" id="bulk-hint-text">Drag a segments JSON onto the drop zone, click to browse, or paste JSON below. Writes new segments to Firestore — skips duplicates (matched by segmentId or TS #).</p>
 
         <div class="drop-zone" id="drop-zone"
           ondragover="onDragOver(event)"
@@ -1889,6 +1916,10 @@
           <div class="drop-zone-sub">or click to browse</div>
           <input type="file" id="bulk-file-input" accept=".json" style="display:none" onchange="onFileSelected(event)">
         </div>
+        <div class="bulk-or">or paste JSON</div>
+        <textarea id="bulk-paste" class="bulk-paste" spellcheck="false"
+          placeholder='[{ "tsNumber": 167, "film": "Dunkirk (2017)", ... }]  — an array, or a single segment object'
+          oninput="onBulkPaste()"></textarea>
         <div id="bulk-file-name" class="bulk-file-name"></div>
         <div class="bulk-progress-wrap hidden" id="bulk-progress-wrap">
           <div class="bulk-progress-bar"><div class="bulk-progress-fill" id="bulk-progress-fill"></div></div>
@@ -2205,7 +2236,7 @@ window._loadSegments = async function() {
 </script>
 
 <script>
-const APP_VERSION = '5.3';
+const APP_VERSION = '5.4';
 const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
 
 // ── AUTH ──
@@ -3454,16 +3485,21 @@ function setBulkMode(mode) {
   const btn = document.getElementById('bulk-import-btn');
 
   if (mode === 'import') {
-    hint.textContent = 'Drag a segments JSON onto the drop zone, or click to browse. Writes new segments to Firestore — skips duplicates (matched by segmentId or TS #).';
+    hint.textContent = 'Drag a segments JSON onto the drop zone, click to browse, or paste JSON below. Writes new segments to Firestore — skips duplicates (matched by segmentId or TS #).';
     label.textContent = 'Drop JSON batch file here';
     btn.textContent = 'Import Batch';
   } else {
-    hint.textContent = 'Drag a segments JSON onto the drop zone. Matches each row by _docId, then segmentId, then tsNumber, and merges only the fields in the row. Does not create new documents.';
+    hint.textContent = 'Drag a segments JSON onto the drop zone or paste JSON below. Matches each row by _docId, then segmentId, then tsNumber, and merges only the fields in the row. Does not create new documents.';
     label.textContent = 'Drop JSON edit file here';
     btn.textContent = 'Run Batch Edit';
   }
 
+  const pasted = document.getElementById('bulk-paste').value;
   clearBulk();
+  if (pasted.trim()) {
+    document.getElementById('bulk-paste').value = pasted;
+    onBulkPaste();
+  }
 }
 
 function toggleBulk() {
@@ -3496,6 +3532,55 @@ function onFileSelected(e) {
   if (file) loadBulkFile(file);
 }
 
+// Accepts an array of segments or a single segment object. Strips ``` fences
+// so JSON copied straight from a chat code block works.
+function parseBulkJSON(text) {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  let data = JSON.parse(cleaned);
+  if (data && !Array.isArray(data) && typeof data === 'object') data = [data];
+  if (!Array.isArray(data)) throw new Error('JSON must be an array or a single segment object.');
+  if (!data.length) throw new Error('JSON array is empty.');
+  const bad = data.findIndex(x => !x || typeof x !== 'object' || Array.isArray(x));
+  if (bad !== -1) throw new Error('Item ' + (bad + 1) + ' is not a segment object.');
+  return data;
+}
+
+function setBulkReady(segments, label) {
+  bulkSegments = segments;
+  const btn = document.getElementById('bulk-import-btn');
+  btn.disabled = false;
+  btn.textContent = bulkMode === 'import' ? 'Import Batch' : 'Run Batch Edit';
+  const nameEl = document.getElementById('bulk-file-name');
+  nameEl.classList.remove('err');
+  nameEl.textContent = label + ' — ' + segments.length + ' segment' + (segments.length === 1 ? '' : 's') + ' ready';
+}
+
+function setBulkError(msg) {
+  bulkSegments = null;
+  document.getElementById('bulk-import-btn').disabled = true;
+  const nameEl = document.getElementById('bulk-file-name');
+  nameEl.classList.add('err');
+  nameEl.textContent = msg;
+}
+
+function onBulkPaste() {
+  const text = document.getElementById('bulk-paste').value;
+  document.getElementById('bulk-file-input').value = '';
+  if (!text.trim()) {
+    bulkSegments = null;
+    document.getElementById('bulk-import-btn').disabled = true;
+    const nameEl = document.getElementById('bulk-file-name');
+    nameEl.classList.remove('err');
+    nameEl.textContent = '';
+    return;
+  }
+  try {
+    setBulkReady(parseBulkJSON(text), 'Pasted JSON');
+  } catch(err) {
+    setBulkError('Invalid JSON — ' + err.message);
+  }
+}
+
 function loadBulkFile(file) {
   if (!file.name.endsWith('.json')) {
     bulkLog('Not a JSON file — select a .json file.', 'err');
@@ -3503,18 +3588,12 @@ function loadBulkFile(file) {
   }
   const reader = new FileReader();
   reader.onload = function(e) {
+    document.getElementById('bulk-paste').value = '';
     try {
-      bulkSegments = JSON.parse(e.target.result);
-      if (!Array.isArray(bulkSegments)) throw new Error('JSON must be an array.');
-      const btn = document.getElementById('bulk-import-btn');
-      btn.disabled = false;
-      btn.textContent = bulkMode === 'import' ? 'Import Batch' : 'Run Batch Edit';
-      document.getElementById('bulk-file-name').textContent = file.name + ' — ' + bulkSegments.length + ' segments ready';
+      setBulkReady(parseBulkJSON(e.target.result), file.name);
       bulkLog('Loaded ' + bulkSegments.length + ' segments from ' + file.name, 'info');
     } catch(err) {
-      bulkLog('Failed to parse: ' + err.message, 'err');
-      bulkSegments = null;
-      document.getElementById('bulk-import-btn').disabled = true;
+      setBulkError('Failed to parse ' + file.name + ' — ' + err.message);
     }
   };
   reader.readAsText(file);
@@ -3605,6 +3684,7 @@ async function runBulkImport() {
   bulkSegments = null;
   document.getElementById('bulk-file-name').textContent = '';
   document.getElementById('bulk-file-input').value = '';
+  document.getElementById('bulk-paste').value = '';
   btn.textContent = 'Import Batch';
 }
 
@@ -3699,6 +3779,7 @@ async function runBatchEdit() {
   bulkSegments = null;
   document.getElementById('bulk-file-name').textContent = '';
   document.getElementById('bulk-file-input').value = '';
+  document.getElementById('bulk-paste').value = '';
   btn.textContent = 'Run Batch Edit';
 }
 
@@ -3714,6 +3795,8 @@ function bulkLog(msg, type) {
 function clearBulk() {
   bulkSegments = null;
   document.getElementById('bulk-file-name').textContent = '';
+  document.getElementById('bulk-file-name').classList.remove('err');
+  document.getElementById('bulk-paste').value = '';
   document.getElementById('bulk-log').innerHTML = '';
   document.getElementById('bulk-progress-fill').style.width = '0%';
   document.getElementById('bulk-progress-text').textContent = '';
