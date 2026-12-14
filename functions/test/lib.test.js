@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { buildPublic, hasAired, pubIdFor, parseStorageUrl, todayInAirTz } = require('../lib');
+const { renderSharePage, buildPublic, hasAired, pubIdFor, parseStorageUrl, todayInAirTz } = require('../lib');
 
 const full = {
   segmentId: 'ep-1-x', film: 'X', topic: 't', variant: 'standard', episodeNumber: 1, tsNumber: 2,
@@ -51,3 +51,28 @@ test('parseStorageUrl', () => {
   assert.strictEqual(parseStorageUrl('https://example.com/x.mp3'), null);
 });
 test('todayInAirTz format', () => assert.match(todayInAirTz(), /^\d{4}-\d{2}-\d{2}$/));
+
+test('share page: aired segment gets film title + logo, redirects to deep link', () => {
+  const pub = buildPublic('d1', { ...full }, '2026-06-01');
+  const { html, known, target } = renderSharePage(pub.pubId, { ...pub, film: 'The Iron Giant (1999)' }, 'https://x/share/' + pub.pubId);
+  assert.ok(known);
+  assert.ok(html.includes('<meta property="og:title" content="The Truthsayer - The Iron Giant (1999)">'));
+  assert.ok(html.includes('og-image.jpg'));
+  assert.ok(target.endsWith('#/play/' + pub.pubId));
+  ['SECRET', 'TRUTH', 'isTrue', 'setup'].forEach(l => assert.ok(!html.includes(l), 'leaked ' + l));
+});
+test('share page: unaired / missing / draft get generic tags only', () => {
+  const teaser = buildPublic('d', { ...full, status: 'scheduled', airDate: '2999-01-01', film: 'Future Film' }, '2026-06-01');
+  for (const pub of [teaser, null]) {
+    const { html, known, target } = renderSharePage('0'.repeat(20), pub, 'https://x');
+    assert.ok(!known);
+    assert.ok(!html.includes('Future Film'));
+    assert.ok(html.includes('content="The Truthsayer">'));
+    assert.ok(!target.includes('#/play'));
+  }
+});
+test('share page escapes HTML in film', () => {
+  const { html } = renderSharePage('a'.repeat(20), { aired: true, film: '<script>x</script> "q"' }, 'https://x');
+  assert.ok(!html.includes('<script>x'));
+  assert.ok(html.includes('&lt;script&gt;'));
+});

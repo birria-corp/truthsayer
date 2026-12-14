@@ -1,4 +1,4 @@
-<!-- v5.6 -->
+<!-- v5.7 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -598,10 +598,12 @@
     padding: 0.75rem 1.5rem;
     border-radius: 24px;
     font-size: 1rem;
-    z-index: 300;
+    z-index: 3000; /* above the settings panel (1000) so toasts from Settings are visible */
     transition: opacity 0.3s, transform 0.3s;
     pointer-events: none;
-    white-space: nowrap;
+    white-space: normal;
+    max-width: 92vw;
+    text-align: center;
   }
 
   #toast.hidden { opacity: 0; transform: translateX(-50%) translateY(8px); }
@@ -1849,7 +1851,7 @@
       <div class="settings-row">
         <div class="settings-row-info">
           <div class="settings-row-title">Rebuild public mirror</div>
-          <div class="settings-row-sub">Re-sync what visitors can read from the private segments. Safe to repeat; never edits segments</div>
+          <div class="settings-row-sub" id="settings-rebuild-sub">Re-sync what visitors can read from the private segments. Safe to repeat; never edits segments</div>
         </div>
         <button class="btn btn-secondary btn-sm" id="settings-rebuild-btn" onclick="rebuildPublicMirror()">Run</button>
       </div>
@@ -2265,7 +2267,7 @@ window._loadSegments = async function() {
 </script>
 
 <script>
-const APP_VERSION = '5.6';
+const APP_VERSION = '5.7';
 const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
 
 // ── AUTH ──
@@ -2861,6 +2863,7 @@ function exitPreview() {
 // Link format: <app url>/#/play/<segment doc id>. The link carries no answers.
 const SHARE_BASE = 'https://birria-corp.github.io/truthsayer/';
 const PLAY_HASH = '#/play/';
+const SHARE_PREVIEW_BASE = 'https://us-central1-zeptrack-f8720.cloudfunctions.net/share/';
 
 // Public id = first 20 hex of sha256('truthsayer-pub-v1:' + docId). Must match
 // functions/lib.js. Visitors already hold the public id as s.id; admin docs hold
@@ -2871,7 +2874,9 @@ async function pubIdFor(docId) {
 }
 async function shareUrl(s) {
   const id = s._pub ? s.id : await pubIdFor(s.id);
-  return SHARE_BASE + PLAY_HASH + encodeURIComponent(id);
+  // The link goes through the `share` Cloud Function: it serves per-segment
+  // preview tags (title with film, logo) and then redirects to #/play/<id>.
+  return SHARE_PREVIEW_BASE + encodeURIComponent(id);
 }
 
 async function copyText(text) {
@@ -3606,13 +3611,20 @@ async function exportLibrary() {
 
 async function rebuildPublicMirror() {
   const btn = document.getElementById('settings-rebuild-btn');
-  if (!isAdmin()) { toast('Admin only'); return; }
+  const sub = document.getElementById('settings-rebuild-sub');
+  const say = (msg, bad) => {
+    if (sub) { sub.textContent = msg; sub.style.color = bad ? '#e57373' : '#6fcf97'; }
+    toast(msg, 8000);
+  };
+  if (!isAdmin()) { say('Admin only: sign in as admin first', true); return; }
   if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
+  if (sub) { sub.textContent = 'Working… this can take a minute'; sub.style.color = ''; }
   try {
     const r = await window._callFn('rebuildPublicSegments', {});
-    toast(`Mirror: ${r.written} written, ${r.unchanged} unchanged, ${r.deleted} not public, ${r.orphansRemoved} orphans removed`, 6000);
+    say(`Done. Mirror: ${r.written} written, ${r.unchanged} unchanged, ${r.deleted} not public, ${r.orphansRemoved} orphans removed`);
   } catch (e) {
-    toast('Rebuild failed: ' + (e.message || e), 6000);
+    console.error('rebuildPublicSegments failed', e);
+    say('Rebuild failed [' + (e.code || 'error') + ']: ' + (e.message || e), true);
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Run'; }
   }

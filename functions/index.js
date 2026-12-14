@@ -1,12 +1,12 @@
 'use strict';
 const { onDocumentWritten } = require('firebase-functions/v2/firestore');
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const logger = require('firebase-functions/logger');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
-const { AIR_TZ, pubIdFor, todayInAirTz, hasAired, buildPublic, parseStorageUrl } = require('./lib');
+const { AIR_TZ, pubIdFor, todayInAirTz, hasAired, buildPublic, parseStorageUrl, renderSharePage } = require('./lib');
 
 initializeApp();
 const db = getFirestore();
@@ -77,7 +77,7 @@ exports.promoteScheduled = onSchedule({ schedule: 'every 30 minutes', timeZone: 
 // Admin-only: rebuild the whole mirror from `segments`. Idempotent. Use for the
 // first migration and whenever the mirror might be out of sync. Never touches
 // `segments`. Also removes mirror docs whose source is gone.
-exports.rebuildPublicSegments = onCall({ region: REGION, timeoutSeconds: 300, memory: '512MiB' }, async req => {
+exports.rebuildPublicSegments = onCall({ region: REGION, timeoutSeconds: 300, memory: '512MiB', cors: true, invoker: 'public' }, async req => {
   if (!isAdmin(req)) throw new HttpsError('permission-denied', 'Admin only');
   const today = todayInAirTz();
   const counts = { written: 0, unchanged: 0, deleted: 0, orphansRemoved: 0 };
@@ -101,7 +101,7 @@ exports.rebuildPublicSegments = onCall({ region: REGION, timeoutSeconds: 300, me
 // ── Answer check ──────────────────────────────────────────────────────────
 // Input:  { id, choice }  id = public id (admin may also pass the doc id)
 // Output: { correct, correctIdx[], revealText, trueStory, revealAudioUrl }
-exports.checkAnswer = onCall({ region: REGION, maxInstances: 10 }, async req => {
+exports.checkAnswer = onCall({ region: REGION, maxInstances: 10, cors: true, invoker: 'public' }, async req => {
   const { id, choice } = req.data || {};
   if (typeof id !== 'string' || !id || id.length > 128 || id.includes('/')) {
     throw new HttpsError('invalid-argument', 'Bad segment id');
@@ -158,3 +158,25 @@ async function signAudio(url) {
     return url;
   }
 }
+
+// ── Link previews ─────────────────────────────────────────────────────────
+// GET /share/<publicId>  → small HTML page with Open Graph tags (title with the
+// film, logo image), then sends people on to the app's #/play/<id> link.
+// Chat apps read the tags and never run the redirect; they ignore #fragments,
+// which is why the app's own link can't carry a per-segment preview.
+exports.share = onRequest({ region: REGION, maxInstances: 5, cors: false, invoker: 'public' }, async (req, res) => {
+  const m = String(req.path || '').match(/^\/(?:share\/)?([0-9a-f]{20})\/?$/);
+  const pubId = m ? m[1] : (/^[0-9a-f]{20}$/.test(String(req.query.id || '')) ? String(req.query.id) : null);
+  let pub = null;
+  if (pubId) {
+    try {
+      const snap = await db.collection(PUBLIC).doc(pubId).get();
+      pub = snap.exists ? snap.data() : null;
+    } catch (e) { logger.warn('share lookup failed', { message: e.message }); }
+  }
+  const shareUrl = `https://${REGION}-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/share/${pubId || ''}`;
+  const { html } = renderSharePage(pubId, pub, shareUrl);
+  res.set('Content-Type', 'text/html; charset=utf-8');
+  res.set('Cache-Control', 'public, max-age=300, s-maxage=300');
+  res.status(200).send(html);
+});

@@ -112,4 +112,40 @@ function parseStorageUrl(url) {
   return null;
 }
 
-module.exports = { AIR_TZ, pubIdFor, todayInAirTz, hasAired, buildPublic, parseStorageUrl };
+const APP_URL = 'https://birria-corp.github.io/truthsayer/';
+const OG_IMAGE = APP_URL + 'og-image.jpg';
+const escHtml = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Link-preview page for a shared segment. `pub` is the segmentsPublic doc or
+// null. Only an aired segment gets its film in the tags; drafts, unaired,
+// unknown ids all get the same generic page. No answer or reveal content is
+// ever used here (the mirror doesn't hold any).
+function renderSharePage(pubId, pub, shareUrl) {
+  const known = !!(pub && pub.aired === true && pub.film);
+  const title = known ? 'The Truthsayer - ' + pub.film : 'The Truthsayer';
+  const desc = 'Two lies. One truth. Can you spot it?';
+  const target = known ? APP_URL + '#/play/' + encodeURIComponent(pubId) : APP_URL;
+  const t = escHtml(title), d = escHtml(desc);
+  const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>${t}</title>
+<meta name="description" content="${d}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="The Truthsayer">
+<meta property="og:title" content="${t}">
+<meta property="og:description" content="${d}">
+<meta property="og:image" content="${OG_IMAGE}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="${escHtml(shareUrl)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${t}">
+<meta name="twitter:description" content="${d}">
+<meta name="twitter:image" content="${OG_IMAGE}">
+<meta http-equiv="refresh" content="0;url=${escHtml(target)}">
+<script>location.replace(${JSON.stringify(target).replace(/</g, '\\u003c')});</script>
+</head><body><p><a href="${escHtml(target)}">Open The Truthsayer</a></p></body></html>`;
+  return { html, known, target };
+}
+
+module.exports = { renderSharePage, APP_URL, OG_IMAGE, AIR_TZ, pubIdFor, todayInAirTz, hasAired, buildPublic, parseStorageUrl };

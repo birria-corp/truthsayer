@@ -15,7 +15,7 @@
 - **Status:** Active
 - **Repo:** https://github.com/birria-corp/truthsayer
 - **Live URL:** https://birria-corp.github.io/truthsayer/
-- **Current version:** v5.6 (v5.5 not yet live either; both ship together)
+- **Current version:** v5.7
 - **Stack:** Single-file HTML, vanilla JS, Firebase Firestore + Storage + Auth, GitHub Pages
 
 ---
@@ -181,6 +181,7 @@ Note: `recordDate` is deprecated — use `airDate` only.
 
 | Version | Changes |
 |---------|---------|
+| v5.7 | Share links go through the `share` Cloud Function so previews show "The Truthsayer - <film>" and the logo (og-image.jpg); drafts/unaired get generic tags |
 | v5.6 | Server-side answer checking: `checkAnswer` Cloud Function; visitors read sanitized `segmentsPublic` mirror (no isTrue/reveal/unaired content); `segments` admin-only; Settings → Rebuild public mirror; share links use hashed public id. Deploy per DEPLOY.md |
 | v5.5 | Share links: Share button on library card, opened segment and in-play game card (Web Share API, copy-link fallback). Deep link `#/play/<segmentId>` opens that segment's game card; works signed out. Draft/unaired/non-playable segments have no Share |
 | v5.4 | Import New and Batch Edit accept pasted JSON (array or single object, ``` fences stripped) as well as a dropped file; live validation shows segment count or the parse error before submit |

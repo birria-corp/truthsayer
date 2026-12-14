@@ -90,3 +90,52 @@ Do not run `--revoke-tokens` unless Claude says to.
 
 ## If something looks wrong
 Stop and send Claude the exact text. Nothing here deletes data; the segments themselves are never edited.
+
+## Part K: link previews for shared segments (v5.7)
+Share links now open a small page that chat apps read for the preview ("The Truthsayer - The Iron Giant (1999)" plus the logo), then sends people to the game. Aired segments show their film; drafts and unaired segments show only "The Truthsayer".
+
+1. **Redeploy the functions.** In Cloud Shell, upload the new `truthsayer-functions-v5.7.zip` (⋮ → Upload), then paste:
+```
+rm -rf ~/ts-deploy && unzip -oq ~/truthsayer-functions-v5.7.zip -d ~/ts-deploy && cd ~/ts-deploy/functions && npm install && npm test && cd .. && firebase deploy --only functions --project zeptrack-f8720
+```
+Success: `✔ Deploy complete!` and a fifth function `share`. The other four say "no changes" or update; that's fine.
+2. **Check it.** Paste this (replace nothing; it uses any real id from the Firestore `segmentsPublic` collection, or just test the generic page):
+```
+curl -s https://us-central1-zeptrack-f8720.cloudfunctions.net/share/00000000000000000000 | grep og:title
+```
+Success: `<meta property="og:title" content="The Truthsayer">`. If you get an HTML error page or 404, send Claude the output.
+3. **Push the site** with GitHub Desktop as in Part G, using `Truthsayer-v5.7.zip`. It includes the new `og-image.jpg`; make sure it appears in the changed files.
+4. **Try it.** In the live app press Share on the Iron Giant card and paste the link into Slack. Slack caches previews: if you already pasted an old link, use a different segment to test, or wait.
+5. Old v5.6 links (`.../#/play/<id>`) keep working in the app; they just show the generic preview.
+
+## Part L: if the browser says "blocked by CORS" or a function call fails instantly
+That message usually means Google rejected the call before the function ran (the function isn't set to allow public calls), or the function crashed on start. Paste this diagnostic block in Cloud Shell:
+```
+for f in checkanswer rebuildpublicsegments share; do echo "== $f"; gcloud run services get-iam-policy $f --region us-central1 --project zeptrack-f8720 --format="value(bindings.members)"; done; curl -s -i -X POST https://us-central1-zeptrack-f8720.cloudfunctions.net/checkAnswer -H 'Content-Type: application/json' -d '{"data":{"id":"x","choice":0}}' | head -15
+```
+How to read it:
+- Each `== name` should list `allUsers`. If one is blank, go to the fix below.
+- The `curl` should answer `HTTP/2 404` with `Segment not available`. That is healthy. `403` with "Forbidden" means not public. `500`/`503` means the function crashed: paste the output to Claude.
+
+Fix (makes the three functions publicly callable; they still check admin / aired inside):
+```
+for f in checkanswer rebuildpublicsegments share; do gcloud run services add-iam-policy-binding $f --region us-central1 --project zeptrack-f8720 --member=allUsers --role=roles/run.invoker; done
+```
+Run the diagnostic again. If the fix prints `One or more users named in the policy do not belong to a permitted customer` (an organisation policy forbids public access), stop and send that message to Claude. That needs someone with organisation-policy admin rights to allow this project.
+
+## Part M: finish locking reveal audio (the files in `ep-…-film` folders)
+Why: older audio was uploaded into folders named after the episode (`ep-231-constantine/`) instead of the app's random ids, so the first run missed them. The new script matches by episode name and by the link stored on each segment.
+
+1. In Cloud Shell: **⋮ → Upload** `truthsayer-functions-v5.7.zip`. Then paste this block. It prepares a fresh copy and brings your backup files along:
+```
+rm -rf ~/ts-deploy && unzip -oq ~/truthsayer-functions-v5.7.zip -d ~/ts-deploy && cp ~/truthsayer/functions/reveal-*-backup.json ~/ts-deploy/functions/ ; cd ~/ts-deploy/functions && npm install && node scripts/lock-reveal-audio.js
+```
+That last command is the **dry run**. It changes nothing. It can take a few minutes. Do not press Ctrl+C. Wait until the prompt `$` comes back.
+2. Send Claude the summary: lines like `answer: N (still public: N)`, `orphan ...`, `monologue (left alone) ...`.
+3. When Claude says go, paste:
+```
+cd ~/ts-deploy/functions && node scripts/lock-reveal-audio.js --apply
+```
+Success: `Protected files still public (should be 0): 0`.
+4. Test: signed out, answer a segment and play the A audio. Also try a raw link: `https://storage.googleapis.com/zeptrack-f8720.firebasestorage.app/segments/ep-300-the-shining/reveal.mp3` should now say Access Denied.
+Undo: `cd ~/ts-deploy/functions && node scripts/lock-reveal-audio.js --restore`.

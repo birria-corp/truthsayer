@@ -6,8 +6,7 @@
 //   node scripts/lock-reveal-audio.js --apply            remove allUsers READER (reveal.* only)
 //   node scripts/lock-reveal-audio.js --apply --revoke-tokens   also kill old download-token URLs
 //   node scripts/lock-reveal-audio.js --restore          undo both, from the backup files
-// Only objects named segments/<docId>/reveal.<ext> whose segment has a correct
-// answer are touched. question.* and special.* are never touched. Segments with
+// Only objects named segments/<folder>/reveal.<ext> are touched (folder = doc id or segmentId; see main()). question.* and special.* are never touched. Segments with
 // no answer (monologues) keep public reveal audio, because their reveal URL is
 // public by design. Nothing is deleted.
 const fs = require('fs');
@@ -47,20 +46,40 @@ async function main() {
   const apply = args.has('--apply'), revoke = args.has('--revoke-tokens');
   if (revoke && !apply) throw new Error('--revoke-tokens needs --apply');
 
+  // Folders under segments/ are named by the Firestore doc id (uploads from the
+  // app) OR by the segmentId (older migration scripts), and a segment's stored
+  // reveal URL can point at either. So match by all three: folder name = doc id,
+  // folder name = segmentId, object path = path in the stored reveal URL.
+  const nonGated = { folders: new Set(), paths: new Set() };
+  const gatedDocs = { folders: new Set(), paths: new Set() };
+  const segs = await db.collection('segments').get();
+  for (const d of segs.docs) {
+    const x = d.data();
+    const gated = Array.isArray(x.entries) && x.entries.some(e => e && e.isTrue === true);
+    const t = gated ? gatedDocs : nonGated;
+    t.folders.add(d.id); if (x.segmentId) t.folders.add(x.segmentId);
+    const loc = x.revealAudioUrl && parseStorageUrl(x.revealAudioUrl);
+    if (loc) t.paths.add(loc.path);
+  }
+  console.log(`segments read: ${segs.size}`);
+
   const [files] = await bucket.getFiles({ prefix: 'segments/' });
   const rows = [], aclChanged = readJson(ACL_BACKUP), tokenBackup = readJson(TOKEN_BACKUP);
   for (const f of files) {
     const m = f.name.match(/^segments\/([^/]+)\/reveal\.(mp3|m4a|wav)$/);
     if (!m) continue;
-    const snap = await db.collection('segments').doc(m[1]).get();
-    const src = snap.exists ? snap.data() : null;
-    const gated = !!(src && Array.isArray(src.entries) && src.entries.some(e => e && e.isTrue === true));
+    const folder = m[1];
+    // Left alone only when a no-answer segment (monologue) owns it.
+    const ownedByNonGated = nonGated.paths.has(f.name) || (nonGated.folders.has(folder) && !gatedDocs.folders.has(folder) && !gatedDocs.paths.has(f.name));
+    const kind = ownedByNonGated ? 'monologue (left alone)'
+      : (gatedDocs.paths.has(f.name) || gatedDocs.folders.has(folder)) ? 'answer'
+      : 'orphan (no segment points at it)';
+    const protect = kind !== 'monologue (left alone)';
     const [isPublic] = await f.isPublic();
     const [meta] = await f.getMetadata();
     const tokens = (meta.metadata && meta.metadata.firebaseStorageDownloadTokens) || '';
-    const row = { name: f.name, gated, isPublic, urlStyle: style(src && src.revealAudioUrl), hasToken: !!tokens, doc: snap.exists };
-    rows.push(row);
-    if (!gated || !apply) continue;
+    rows.push({ name: f.name, kind, isPublic, hasToken: !!tokens });
+    if (!protect || !apply) continue;
     if (isPublic && !aclChanged.includes(f.name)) {
       await f.acl.delete({ entity: 'allUsers' });
       aclChanged.push(f.name);
@@ -72,14 +91,21 @@ async function main() {
       await f.setMetadata({ metadata: { firebaseStorageDownloadTokens: null } });
     }
   }
-  const g = rows.filter(r => r.gated);
-  console.log(`\nreveal files: ${rows.length}  with an answer to protect: ${g.length}  monologue/other (left alone): ${rows.length - g.length}`);
-  console.log('currently public among protected:', g.filter(r => r.isPublic).length);
-  const styles = {}; g.forEach(r => { styles[r.urlStyle] = (styles[r.urlStyle] || 0) + 1; });
-  console.log('stored reveal URL style among protected:', styles);
-  const orphans = rows.filter(r => !r.doc);
-  if (orphans.length) console.log('files with no segment doc (left alone):', orphans.map(r => r.name));
-  if (!apply) { console.log('\nDRY RUN. Nothing changed. Per-file:'); console.table(rows); }
-  else console.log(`\nDone. ACL changed on ${aclChanged.length} file(s); tokens revoked on ${tokenBackup.length}. Backups: ${ACL_BACKUP}, ${TOKEN_BACKUP}. Undo: --restore`);
+  const by = k => rows.filter(r => r.kind === k);
+  console.log(`\nreveal files: ${rows.length}`);
+  for (const k of ['answer', 'orphan (no segment points at it)', 'monologue (left alone)']) {
+    const g = by(k);
+    console.log(`  ${k}: ${g.length}  (still public: ${g.filter(r => r.isPublic).length})`);
+  }
+  if (!apply) {
+    console.log('\nWould remove public read from every file in the first two groups that is still public.');
+    console.log('\nStill public, to be locked:');
+    rows.filter(r => r.isPublic && !r.kind.startsWith('monologue')).forEach(r => console.log('  ' + r.kind.split(' ')[0] + '  ' + r.name));
+    console.log('\nDRY RUN. Nothing changed.');
+  } else {
+    const left = rows.filter(r => r.isPublic && !r.kind.startsWith('monologue') && !aclChanged.includes(r.name));
+    console.log(`\nDone. ACL changed on ${aclChanged.length} file(s) in total; tokens revoked on ${tokenBackup.length}. Backups: ${ACL_BACKUP}, ${TOKEN_BACKUP}. Undo: --restore`);
+    console.log('Protected files still public (should be 0):', left.length);
+  }
 }
 main().catch(e => { console.error(e.message); process.exit(1); });

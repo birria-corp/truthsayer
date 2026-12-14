@@ -15,6 +15,9 @@ Started 2026-12-14 from perf audit. Status: [ ] open, [x] done. Add new function
 
 ## New functionality
 - [x] Share links (v5.5): Share on library card, opened segment, game card. Link `https://birria-corp.github.io/truthsayer/#/play/<segmentId>`.
-- [ ] Per-segment social preview tags (og:title/og:image): hash links share one static preview since crawlers ignore the fragment. Needs per-segment static pages (e.g. generated `/s/<id>/index.html` redirecting to `#/play/<id>`) or a Cloud Function.
+- [~] Per-segment link previews (v5.7, built, NOT deployed): `share` Cloud Function serves OG tags ("The Truthsayer - <film>", logo og-image.jpg 1200x630, no spoilers) then redirects to #/play/<id>. Share button now emits the function URL. Deploy: DEPLOY-CLOUDSHELL.md part K. Trade-off: link is a long cloudfunctions.net URL; pretty URL would need a separate Firebase Hosting site.
 - [~] Answer leak (v5.6, code done, NOT deployed): `checkAnswer` Cloud Function + sanitized `segmentsPublic` mirror, `segments` admin-only. Steps in DEPLOY.md. Open after deploy: audit non-`reveal.*` audio filenames and public object ACLs (DEPLOY step 7); optional App Check on `checkAnswer`.
+- [ ] Escape Hatch integration (guide + cover note drafted for Matt (Haitch), not yet sent;, he picks option A link / B iframe / C embed+feed; v5.6 is live, v5.7 previews still undeployed). Option B/C: embed mode `#/embed/<pubId>` (chrome-free game card for iframe; check GitHub Pages can't set frame headers, so no X-Frame-Options issue, but test).
+- [ ] Escape Hatch read function: `segmentsByEpisode?ep=N` + `segmentIndex` (sanitized fields only, CORS limited to escapehatchpod.com, cached). Needs deploy of v5.6 first.
+- [ ] Escape Hatch: episodeNumber -> pubId JSON export for option A; decide CORS origins, App Check/rate limit on checkAnswer.
 - [ ] (add here)
