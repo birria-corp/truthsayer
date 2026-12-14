@@ -10,7 +10,7 @@ A recurring segment on the podcast [Escape Hatch](https://www.escapehatch.fm). E
 ## Features
 
 - Library of all segments with search + sort
-- Game mode — random playable segment with audio
+- Game mode (landing page) — welcome message, how-to-play, Play Random Segment, Search Segments by episode/film/topic
 - ▶ Play / View buttons on each library card
 - Admin Segment Builder (Google sign-in required)
 - Audio playback in segment modals and game view
@@ -91,6 +91,7 @@ truthsayer/
 
 | Version | Changes |
 |---------|---------|
+| v5.8 | The Game is the first tab and the landing page. Welcome Message button (click-only, plays `welcome.mp3`, transcript toggle, falls back to transcript if the file is missing; key `TS_welcomeSeen`). How to play section. Play Game renamed Play Random Segment. Search Segments box finds aired segments by episode number, TS number, film or topic. Game card gets a Search Segments button |
 | v5.7 | Share links use a `share` Cloud Function for per-segment link previews (film title + logo) |
 | v5.6 | Server-side answer checking via Cloud Function; public mirror collection; segments admin-only. See DEPLOY.md |
 | v5.5 | Share links: Share button on library card, opened segment and in-play game card (Web Share API, copy-link fallback). Deep link `#/play/<segmentId>` opens that segment's game card; works signed out. Draft/unaired/non-playable segments have no Share |

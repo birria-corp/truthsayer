@@ -76,3 +76,11 @@ test('share page escapes HTML in film', () => {
   assert.ok(!html.includes('<script>x'));
   assert.ok(html.includes('&lt;script&gt;'));
 });
+
+test('share page description text', () => {
+  const { html } = renderSharePage('a'.repeat(20), { aired: true, film: 'F' }, 'https://x');
+  const want = 'Click to play this Escape Hatch Podcast Truthsayer segment';
+  assert.ok(html.includes('<meta property="og:description" content="' + want + '">'));
+  assert.ok(html.includes('<meta name="twitter:description" content="' + want + '">'));
+  assert.ok(!html.includes('Two lies'));
+});

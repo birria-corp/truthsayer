@@ -15,7 +15,7 @@
 - **Status:** Active
 - **Repo:** https://github.com/birria-corp/truthsayer
 - **Live URL:** https://birria-corp.github.io/truthsayer/
-- **Current version:** v5.7
+- **Current version:** v5.8
 - **Stack:** Single-file HTML, vanilla JS, Firebase Firestore + Storage + Auth, GitHub Pages
 
 ---
@@ -74,7 +74,7 @@
 - **Edit audio rows** — Q Audio, A Audio, then Special Audio; upload/replace/remove per row
 - **Segment Builder** (admin only) — new segment form, live segmentId preview, saves segmentId. Audio upload lives in the Edit modal, not the Builder
 - **Settings → Remove author emails** — one-time cleanup that deletes `authorEmail` from every doc
-- **Game tab** — random playable segment; Q/A audio playback; reveal on answer
+- **Game tab (first tab, default landing)** — Welcome Message button (`welcome.mp3` in repo root, not yet recorded; click-only; missing file shows transcript; `TS_welcomeSeen`), How to play, Play Random Segment, Search Segments (playable aired segments only: episode, TS #, film, topic; Enter plays top hit). Random playable segment; Q/A audio playback; reveal on answer
 - **Export Library JSON** — exports full collection sorted by Ep # as dated JSON; each row carries `_docId`
 - **Auto-update checker** — compares APP_VERSION against version.json on mount
 
@@ -181,6 +181,7 @@ Note: `recordDate` is deprecated — use `airDate` only.
 
 | Version | Changes |
 |---------|---------|
+| v5.8 | The Game is the first tab and the landing page. Welcome Message button (click-only, plays `welcome.mp3`, transcript toggle, falls back to transcript if the file is missing; key `TS_welcomeSeen`). How to play section. Play Game renamed Play Random Segment. Search Segments box finds aired segments by episode number, TS number, film or topic. Game card gets a Search Segments button |
 | v5.7 | Share links go through the `share` Cloud Function so previews show "The Truthsayer - <film>" and the logo (og-image.jpg); drafts/unaired get generic tags |
 | v5.6 | Server-side answer checking: `checkAnswer` Cloud Function; visitors read sanitized `segmentsPublic` mirror (no isTrue/reveal/unaired content); `segments` admin-only; Settings → Rebuild public mirror; share links use hashed public id. Deploy per DEPLOY.md |
 | v5.5 | Share links: Share button on library card, opened segment and in-play game card (Web Share API, copy-link fallback). Deep link `#/play/<segmentId>` opens that segment's game card; works signed out. Draft/unaired/non-playable segments have no Share |

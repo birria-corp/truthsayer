@@ -139,3 +139,10 @@ cd ~/ts-deploy/functions && node scripts/lock-reveal-audio.js --apply
 Success: `Protected files still public (should be 0): 0`.
 4. Test: signed out, answer a segment and play the A audio. Also try a raw link: `https://storage.googleapis.com/zeptrack-f8720.firebasestorage.app/segments/ep-300-the-shining/reveal.mp3` should now say Access Denied.
 Undo: `cd ~/ts-deploy/functions && node scripts/lock-reveal-audio.js --restore`.
+
+## Part N: redeploy functions only (v5.7.1, preview text change)
+Only the `share` function changed. No GitHub push needed. Upload `truthsayer-functions-v5.7.1.zip` (⋮ → Upload), then paste this one block. It keeps your reveal backup files:
+```
+mkdir -p ~/ts-backups && cp -n ~/ts-deploy/functions/reveal-*-backup.json ~/truthsayer/functions/reveal-*-backup.json ~/ts-backups/ 2>/dev/null; rm -rf ~/ts-deploy && unzip -oq ~/truthsayer-functions-v5.7.1.zip -d ~/ts-deploy && cp ~/ts-backups/reveal-*-backup.json ~/ts-deploy/functions/ 2>/dev/null; cd ~/ts-deploy/functions && npm install && npm test && cd .. && firebase deploy --only functions --project zeptrack-f8720
+```
+Success: `✔ Deploy complete!`. Slack caches old previews, so test with a segment link you haven't pasted before, or wait a while.

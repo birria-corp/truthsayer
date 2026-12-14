@@ -123,7 +123,7 @@ const escHtml = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&
 function renderSharePage(pubId, pub, shareUrl) {
   const known = !!(pub && pub.aired === true && pub.film);
   const title = known ? 'The Truthsayer - ' + pub.film : 'The Truthsayer';
-  const desc = 'Two lies. One truth. Can you spot it?';
+  const desc = 'Click to play this Escape Hatch Podcast Truthsayer segment';
   const target = known ? APP_URL + '#/play/' + encodeURIComponent(pubId) : APP_URL;
   const t = escHtml(title), d = escHtml(desc);
   const html = `<!DOCTYPE html>

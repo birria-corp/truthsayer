@@ -1,4 +1,4 @@
-<!-- v5.7 -->
+<!-- v5.8 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1471,6 +1471,52 @@
     text-transform: uppercase;
   }
 
+
+  /* ── GAME LANDING (v5.8) ── */
+  .gl-wrap { width: 100%; max-width: 560px; display: flex; flex-direction: column; align-items: center; gap: 1.25rem; }
+  .gl-welcome { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; width: 100%; }
+  .gl-welcome-btn {
+    display: inline-flex; align-items: center; gap: 0.6rem;
+    padding: 0.65rem 1.25rem; border-radius: 999px; cursor: pointer;
+    background: var(--gold-bg); color: var(--gold); border: 1px solid var(--gold-dim);
+    font-family: var(--font-body); font-size: 1rem; font-weight: 600;
+  }
+  .gl-welcome-btn:hover { border-color: var(--gold); }
+  .gl-welcome-btn:focus-visible, .gl-search-input:focus-visible, .gl-result:focus-visible, .gl-transcript summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .gl-welcome-btn[aria-pressed="true"] { background: var(--gold); color: #0d0d0d; }
+  .gl-welcome-btn.pulse { animation: gl-pulse 2s ease-in-out infinite; }
+  @keyframes gl-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(200,168,75,0.5); } 50% { box-shadow: 0 0 0 0.5rem rgba(200,168,75,0); } }
+  @media (prefers-reduced-motion: reduce) { .gl-welcome-btn.pulse { animation: none; } }
+  .gl-callout { font-size: 0.85rem; color: var(--muted); display: flex; align-items: center; gap: 0.5rem; }
+  .gl-callout-x { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.85rem; padding: 0.2rem 0.4rem; }
+  .gl-note { font-size: 0.9rem; color: var(--muted); text-align: center; line-height: 1.5; margin: 0; }
+  .gl-transcript { width: 100%; font-size: 0.9rem; color: var(--muted); text-align: center; }
+  .gl-transcript summary { cursor: pointer; display: inline-block; padding: 0.2rem 0.5rem; }
+  .gl-transcript-body { text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 1.25rem; margin-top: 0.5rem; }
+  .gl-transcript-body p { margin: 0.75rem 0; line-height: 1.6; color: var(--text); }
+  .gl-how { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem 1.5rem; }
+  .gl-how h2 { font-family: var(--font-display); font-size: 1.1rem; color: var(--gold); letter-spacing: 0.1em; text-transform: uppercase; margin: 0 0 0.75rem; }
+  .gl-steps { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.5rem; line-height: 1.5; }
+  .gl-steps li::marker { color: var(--gold); font-weight: 700; }
+  .gl-start { margin: 1rem 0 0; padding-top: 0.9rem; border-top: 1px solid var(--border); color: var(--muted); line-height: 1.5; }
+  .gl-start strong { color: var(--gold); font-weight: 600; }
+  .gl-play { width: 100%; justify-content: center; padding: 0.9rem 1.25rem; font-size: 1.1rem; }
+  .gl-search { width: 100%; }
+  .gl-search-label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.4rem; }
+  .gl-search-row { display: flex; gap: 0.5rem; }
+  .gl-search-input { flex: 1; min-width: 0; }
+  .gl-results { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+  .gl-result {
+    display: flex; align-items: baseline; gap: 0.75rem; width: 100%; text-align: left; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.9rem;
+    color: var(--text); font-family: var(--font-body); font-size: 1rem;
+  }
+  .gl-result:hover { border-color: var(--gold-dim); }
+  .gl-result-ep { color: var(--gold); font-size: 0.85rem; min-width: 3.5rem; flex-shrink: 0; }
+  .gl-result-film { flex: 1; }
+  .gl-result-go { color: var(--muted); font-size: 0.85rem; }
+  .gl-results-msg { font-size: 0.85rem; color: var(--muted); padding: 0.2rem 0.25rem; }
+
   .game-card {
     width: 100%;
     max-width: 680px;
@@ -1805,8 +1851,8 @@
 </header>
 
 <nav id="app-nav">
-  <button class="nav-tab active" onclick="showView('dashboard')" id="tab-dashboard">The Library</button>
-  <button class="nav-tab" onclick="showView('game')" id="tab-game">The Game</button>
+  <button class="nav-tab active" onclick="showView('game')" id="tab-game">The Game</button>
+  <button class="nav-tab" onclick="showView('dashboard')" id="tab-dashboard">The Library</button>
   <button class="nav-tab admin-only" onclick="showView('archive')" id="tab-archive">Archive</button>
   <button class="nav-tab admin-only" onclick="showView('new-segment')" id="tab-new">Segment Builder</button>
 </nav>
@@ -1871,7 +1917,7 @@
   <div id="settings-overlay" class="settings-overlay hidden" onclick="toggleSettings()"></div>
 
   <!-- ── LIBRARY (combined dashboard + archive) ── -->
-  <div class="view active" id="view-dashboard">
+  <div class="view" id="view-dashboard">
 
     <!-- HERO ROW -->
     <div class="library-hero">
@@ -2047,12 +2093,56 @@
 
 
   <!-- ── THE GAME ── -->
-  <div class="view" id="view-game">
+  <div class="view active" id="view-game">
     <div class="game-view" id="game-landing" style="display:flex">
-      <button class="game-logo-btn" onclick="startGame()">
+      <div class="gl-wrap">
         <img src="icon.png" alt="The Truthsayer" class="game-logo-img">
-        <span class="game-click-label">Click to Play</span>
-      </button>
+
+        <div class="gl-welcome">
+          <button type="button" class="gl-welcome-btn" id="welcome-btn" onclick="toggleWelcome()" aria-label="Play welcome message" aria-pressed="false">
+            <svg class="gl-spk" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            <span id="welcome-btn-label">Welcome Message</span>
+          </button>
+          <div class="gl-callout" id="welcome-callout" style="display:none">
+            <span>New here? Hear a short welcome.</span>
+            <button type="button" class="gl-callout-x" onclick="dismissWelcomeCallout()" aria-label="Dismiss">✕</button>
+          </div>
+          <audio id="audio-el-welcome" class="audio-el" preload="none" src="welcome.mp3"></audio>
+          <p class="gl-note" id="welcome-note" role="status" style="display:none"></p>
+          <details class="gl-transcript" id="welcome-transcript">
+            <summary>Read the welcome</summary>
+            <div class="gl-transcript-body">
+              <p>Welcome, Truth Seekers and Escape Hatch Listeners, to the Truthsayer Archives.</p>
+              <p>Here&rsquo;s how this works. Hit Play Random Segment, and a Truthsayer segment from the archives will pop up. Read or listen to the setup, pick your answer, then hear the reveal. Your job is to find the Truth.</p>
+              <p>Want a specific movie? Use Search Segments to find any segment by episode, film or subject.</p>
+              <p>And the Library holds every segment I&rsquo;ve done. Sort by episode, film or release date, and play them in any order.</p>
+              <p>To attempt seeing Truth without knowing Falsehood is to see the Light without knowing Darkness. It cannot be.</p>
+              <p>It&rsquo;s time to face the Truthsayer.</p>
+            </div>
+          </details>
+        </div>
+
+        <section class="gl-how" aria-labelledby="gl-how-title">
+          <h2 id="gl-how-title">How to play</h2>
+          <ol class="gl-steps">
+            <li><strong>Get the setup.</strong> Each segment gives you a setup and a list of options. One of them is the Truth.</li>
+            <li><strong>Pick your answer.</strong> Choose the option you think is true, then submit.</li>
+            <li><strong>Hear the reveal.</strong> Find out if you found the Truth, and what really happened.</li>
+          </ol>
+          <p class="gl-start">Ready? Click <strong>Play Random Segment</strong>, or use <strong>Search Segments</strong> to pick one yourself.</p>
+        </section>
+
+        <button type="button" class="btn btn-primary gl-play" onclick="startGame()">Play Random Segment</button>
+
+        <div class="gl-search">
+          <label class="gl-search-label" for="game-search">Search Segments</label>
+          <div class="gl-search-row">
+            <input type="text" id="game-search" class="gl-search-input" placeholder="Episode number, film or topic" autocomplete="off" oninput="searchGameSegments()" onkeydown="if(event.key==='Enter'){event.preventDefault();playFirstSearchResult();}">
+            <button type="button" class="btn btn-secondary" onclick="playFirstSearchResult()">Play</button>
+          </div>
+          <div class="gl-results" id="game-search-results" aria-live="polite"></div>
+        </div>
+      </div>
     </div>
     <div class="game-view" id="game-playing" style="display:none">
       <button id="exit-preview-btn" onclick="exitPreview()" style="display:none;position:absolute;top:1rem;left:1rem;background:transparent;border:1.5px solid var(--muted);color:var(--muted);font-size:0.8rem;padding:0.3rem 0.8rem;border-radius:4px;cursor:pointer;z-index:10">← Back to Segment</button>
@@ -2267,7 +2357,8 @@ window._loadSegments = async function() {
 </script>
 
 <script>
-const APP_VERSION = '5.7';
+const APP_VERSION = '5.8';
+document.addEventListener('DOMContentLoaded', () => { if (typeof initWelcome === 'function') initWelcome(); });
 const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
 
 // ── AUTH ──
@@ -2357,7 +2448,7 @@ function showView(id) {
   if (activeTabId) document.getElementById(activeTabId)?.classList.add('active');
   if (id === 'new-segment') autoIncrementEpisode();
   if (id === 'archive') renderArchiveFull();
-  if (id === 'game') initGame();
+  if (id === 'game') initGame(); else pauseWelcome();
 }
 
 function autoIncrementEpisode() {
@@ -2618,6 +2709,7 @@ function renderDashboard() {
   if (subEl) subEl.textContent = published.length + ' published';
 
   filterArchive();
+  if (document.getElementById('game-search')?.value) searchGameSegments();
 }
 
 // ── ARCHIVE ──
@@ -2710,6 +2802,139 @@ function filterArchive() {
 
 // ── MODAL ──
 
+
+// ── WELCOME MESSAGE (v5.8) ──
+// Click-only audio. welcome.mp3 sits in the repo root beside icon.png. If the file
+// is missing the transcript opens instead of an error.
+const WELCOME_KEY = 'TS_welcomeSeen';
+function welcomeSeen() { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch (e) { return true; } }
+function markWelcomeSeen() { try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) {} }
+
+function setWelcomeUI(playing) {
+  const btn = document.getElementById('welcome-btn');
+  const lbl = document.getElementById('welcome-btn-label');
+  if (!btn) return;
+  btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+  btn.setAttribute('aria-label', playing ? 'Pause welcome message' : 'Play welcome message');
+  if (lbl) lbl.textContent = playing ? 'Pause Welcome' : 'Welcome Message';
+}
+
+function initWelcome() {
+  const a = document.getElementById('audio-el-welcome');
+  if (!a || a.dataset.bound) return;
+  a.dataset.bound = '1';
+  a.addEventListener('play', () => setWelcomeUI(true));
+  a.addEventListener('pause', () => setWelcomeUI(false));
+  a.addEventListener('ended', () => setWelcomeUI(false));
+  a.addEventListener('error', () => { setWelcomeUI(false); showWelcomeMissing(); });
+  if (!welcomeSeen()) {
+    document.getElementById('welcome-btn')?.classList.add('pulse');
+    const c = document.getElementById('welcome-callout');
+    if (c) c.style.display = 'flex';
+  }
+}
+
+function showWelcomeMissing() {
+  const note = document.getElementById('welcome-note');
+  if (note) {
+    note.textContent = 'The welcome recording isn\u2019t available yet. Read it below instead.';
+    note.style.display = 'block';
+  }
+  const d = document.getElementById('welcome-transcript');
+  if (d) d.open = true;
+}
+
+function clearWelcomeFirstVisit() {
+  markWelcomeSeen();
+  document.getElementById('welcome-btn')?.classList.remove('pulse');
+  const c = document.getElementById('welcome-callout');
+  if (c) c.style.display = 'none';
+}
+function dismissWelcomeCallout() { clearWelcomeFirstVisit(); }
+
+function pauseWelcome() {
+  const a = document.getElementById('audio-el-welcome');
+  if (a && !a.paused) a.pause();
+}
+
+function toggleWelcome() {
+  const a = document.getElementById('audio-el-welcome');
+  if (!a) return;
+  clearWelcomeFirstVisit();
+  if (!a.paused) { a.pause(); return; }
+  // Stop any segment audio so nothing overlaps
+  document.querySelectorAll('.audio-el').forEach(el => { if (el !== a) el.pause(); });
+  document.querySelectorAll('.audio-play-btn').forEach(b => { b.textContent = '▶'; });
+  const note = document.getElementById('welcome-note');
+  if (note) note.style.display = 'none';
+  const pr = a.play();
+  if (pr && pr.catch) pr.catch(err => {
+    setWelcomeUI(false);
+    if (err && err.name === 'NotAllowedError') toast('Tap again to play');
+    else if (err && err.name === 'AbortError') { /* interrupted by another action */ }
+    else showWelcomeMissing();
+  });
+}
+
+// ── GAME HOME + SEGMENT SEARCH (v5.8) ──
+// Searches only playable, aired segments (public data): episode number, TS number, film, topic.
+function goGameHome() {
+  showView('game');
+  window.scrollTo(0, 0);
+}
+
+function searchMatches(q) {
+  const tokens = q.toLowerCase().replace(/[#]/g, ' ').split(/\s+/).filter(Boolean);
+  if (!tokens.length) return [];
+  const num = /^\d+$/.test(q.trim()) ? q.trim() : (q.trim().match(/^(?:ep(?:isode)?\.?|#)\s*(\d+)$/i) || [])[1];
+  const hits = [];
+  for (const s of getPlayableSegments()) {
+    const hay = ('ep ' + (s.episodeNumber || '') + ' episode ' + (s.episodeNumber || '') + ' ts ' + (s.tsNumber || '') + ' ' + (s.film || '') + ' ' + (s.topic || '')).toLowerCase();
+    if (!tokens.every(t => hay.includes(t))) continue;
+    hits.push({ s, exact: num != null && String(s.episodeNumber) === String(num) });
+  }
+  hits.sort((a, b) => (b.exact - a.exact) || ((b.s.episodeNumber || 0) - (a.s.episodeNumber || 0)));
+  return hits.map(h => h.s);
+}
+
+function searchGameSegments() {
+  const input = document.getElementById('game-search');
+  const box = document.getElementById('game-search-results');
+  if (!input || !box) return [];
+  const q = input.value.trim();
+  if (!q) { box.innerHTML = ''; return []; }
+  const matches = searchMatches(q);
+  window._gameSearchHits = matches;
+  if (!matches.length) {
+    box.innerHTML = '<div class="gl-results-msg">No playable segment matches that.</div>';
+    return matches;
+  }
+  const shown = matches.slice(0, 8);
+  box.innerHTML = shown.map((s, i) => `
+    <button type="button" class="gl-result" onclick="playSearchResult(${i})">
+      <span class="gl-result-ep">${s.episodeNumber ? 'Ep ' + esc(String(s.episodeNumber)) : (s.tsNumber ? 'TS-' + esc(String(s.tsNumber)) : '')}</span>
+      <span class="gl-result-film">${esc(s.film)}</span>
+      <span class="gl-result-go">Play ▶</span>
+    </button>`).join('') +
+    (matches.length > shown.length ? `<div class="gl-results-msg">Showing ${shown.length} of ${matches.length}. Keep typing to narrow it down.</div>` : '');
+  return matches;
+}
+
+function playSearchResult(i) {
+  const s = (window._gameSearchHits || [])[i];
+  if (s) playSegment(s);
+}
+
+function playFirstSearchResult() {
+  const input = document.getElementById('game-search');
+  const q = input ? input.value.trim() : '';
+  if (!q) { toast('Type an episode number, film or topic'); return; }
+  if (!(window._allSegments || []).length) { toast('Segments are still loading'); return; }
+  const m = searchGameSegments();
+  if (!m.length) { toast('No playable segment matches that'); return; }
+  playSegment(m[0]);
+}
+
 // ── THE GAME ──
 let _gameCurrentSegment = null;
 let _previewSourceId = null;
@@ -2724,6 +2949,7 @@ function initGame() {
 }
 
 function startGame() {
+  pauseWelcome();
   const playable = getPlayableSegments();
   if (!playable.length) { toast('No playable segments available'); return; }
   const pool = playable.length > 1 && _gameCurrentSegment
@@ -2770,7 +2996,8 @@ function renderGameCard(s) {
     </div>
     <button class="btn btn-primary game-card-submit" id="gc-submit" onclick="submitGameGuess()">Submit answer</button>
     <div class="game-card-reveal" id="gc-reveal"></div>
-    <button class="btn btn-secondary game-play-again" id="gc-play-again" onclick="startGame()">▶ Play again</button>
+    <button class="btn btn-secondary game-play-again" id="gc-play-again" onclick="startGame()">▶ Play Random Segment</button>
+    <button class="btn btn-ghost game-play-again" id="gc-search-again" onclick="goGameHome()" style="margin-top:0.5rem">Search Segments</button>
   `;
   window._gameSelected = null;
   window._gameSubmitted = false;
@@ -2834,9 +3061,12 @@ async function submitGameGuess() {
 
   const playAgain = document.getElementById('gc-play-again');
   if (playAgain) playAgain.classList.add('show');
+  const searchAgain = document.getElementById('gc-search-again');
+  if (searchAgain) searchAgain.classList.add('show');
 }
 
 function previewGame(id) {
+  pauseWelcome();
   const s = (window._allSegments || []).find(x => x.id === id);
   if (!s) return;
   _gameCurrentSegment = s;
@@ -2917,6 +3147,7 @@ async function shareSegment(id) {
 
 // Open the game card fresh for a segment (no preview/back button)
 function playSegment(s) {
+  pauseWelcome();
   _gameCurrentSegment = s;
   _previewSourceId = null;
   closeModalDirect();
