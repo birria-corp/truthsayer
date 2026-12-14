@@ -91,6 +91,7 @@ truthsayer/
 
 | Version | Changes |
 |---------|---------|
+| v5.9 | Welcome Message audio is managed in the app: admin uploads it in Settings, stored at Storage `segments/welcome/welcome` (no rules change). Button hidden from visitors until it exists; transcript removed from the page; click-only play/pause. Includes everything in v5.8 |
 | v5.8 | The Game is the first tab and the landing page. Welcome Message button (click-only, plays `welcome.mp3`, transcript toggle, falls back to transcript if the file is missing; key `TS_welcomeSeen`). How to play section. Play Game renamed Play Random Segment. Search Segments box finds aired segments by episode number, TS number, film or topic. Game card gets a Search Segments button |
 | v5.7 | Share links use a `share` Cloud Function for per-segment link previews (film title + logo) |
 | v5.6 | Server-side answer checking via Cloud Function; public mirror collection; segments admin-only. See DEPLOY.md |

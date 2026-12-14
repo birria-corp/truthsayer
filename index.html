@@ -1,4 +1,4 @@
-<!-- v5.8 -->
+<!-- v5.9 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1904,6 +1904,19 @@
     </div>
 
     <div class="settings-section">
+      <div class="settings-section-label">Welcome Message</div>
+      <div class="settings-row" style="flex-wrap:wrap">
+        <div class="settings-row-info">
+          <div class="settings-row-title">Welcome audio</div>
+          <div class="settings-row-sub" id="welcome-admin-status">Checking…</div>
+        </div>
+        <input type="file" class="audio-upload-input" id="welcome-file-input" accept=".m4a,.mp3,.wav" onchange="uploadWelcomeAudio(event)">
+        <button class="btn btn-secondary btn-sm" id="welcome-upload-btn" onclick="document.getElementById('welcome-file-input').click()">Upload audio</button>
+        <div id="welcome-admin-player" style="width:100%"></div>
+      </div>
+    </div>
+
+    <div class="settings-section">
       <div class="settings-section-label">Account</div>
       <div class="settings-row">
         <div class="settings-row-info">
@@ -2098,8 +2111,8 @@
       <div class="gl-wrap">
         <img src="icon.png" alt="The Truthsayer" class="game-logo-img">
 
-        <div class="gl-welcome">
-          <button type="button" class="gl-welcome-btn" id="welcome-btn" onclick="toggleWelcome()" aria-label="Play welcome message" aria-pressed="false">
+        <div class="gl-welcome" id="welcome-wrap" style="display:none">
+          <button type="button" class="gl-welcome-btn" id="welcome-btn" onclick="toggleWelcome()" aria-label="Play welcome message" aria-pressed="false" style="display:none">
             <svg class="gl-spk" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
             <span id="welcome-btn-label">Welcome Message</span>
           </button>
@@ -2107,19 +2120,8 @@
             <span>New here? Hear a short welcome.</span>
             <button type="button" class="gl-callout-x" onclick="dismissWelcomeCallout()" aria-label="Dismiss">✕</button>
           </div>
-          <audio id="audio-el-welcome" class="audio-el" preload="none" src="welcome.mp3"></audio>
+          <audio id="audio-el-welcome" class="audio-el" preload="none"></audio>
           <p class="gl-note" id="welcome-note" role="status" style="display:none"></p>
-          <details class="gl-transcript" id="welcome-transcript">
-            <summary>Read the welcome</summary>
-            <div class="gl-transcript-body">
-              <p>Welcome, Truth Seekers and Escape Hatch Listeners, to the Truthsayer Archives.</p>
-              <p>Here&rsquo;s how this works. Hit Play Random Segment, and a Truthsayer segment from the archives will pop up. Read or listen to the setup, pick your answer, then hear the reveal. Your job is to find the Truth.</p>
-              <p>Want a specific movie? Use Search Segments to find any segment by episode, film or subject.</p>
-              <p>And the Library holds every segment I&rsquo;ve done. Sort by episode, film or release date, and play them in any order.</p>
-              <p>To attempt seeing Truth without knowing Falsehood is to see the Light without knowing Darkness. It cannot be.</p>
-              <p>It&rsquo;s time to face the Truthsayer.</p>
-            </div>
-          </details>
         </div>
 
         <section class="gl-how" aria-labelledby="gl-how-title">
@@ -2357,7 +2359,7 @@ window._loadSegments = async function() {
 </script>
 
 <script>
-const APP_VERSION = '5.8';
+const APP_VERSION = '5.9';
 document.addEventListener('DOMContentLoaded', () => { if (typeof initWelcome === 'function') initWelcome(); });
 const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
 
@@ -2723,6 +2725,7 @@ window.isAdminUser = isAdmin;
 
 window.onAuthReady = function(user) {
   updateAuthUI(user);
+  if (typeof renderWelcome === 'function') renderWelcome();
   if (!window._loadSegments) return;
   Promise.resolve(window._loadSegments()).then(() => {
     if (window._deepLinkPending) { window._deepLinkPending = false; routeFromHash(); }
@@ -2803,10 +2806,13 @@ function filterArchive() {
 // ── MODAL ──
 
 
-// ── WELCOME MESSAGE (v5.8) ──
-// Click-only audio. welcome.mp3 sits in the repo root beside icon.png. If the file
-// is missing the transcript opens instead of an error.
+// ── WELCOME MESSAGE (v5.9) ──
+// One audio file at Storage path segments/welcome/welcome (no extension). Public read
+// and admin write come from the existing segments/{doc}/{file} rule. Visitors see the
+// button only once the file exists. Playback is click-only.
 const WELCOME_KEY = 'TS_welcomeSeen';
+const WELCOME_META_URL = 'https://firebasestorage.googleapis.com/v0/b/zeptrack-f8720.firebasestorage.app/o/' + encodeURIComponent('segments/welcome/welcome');
+window._welcomeUrl = null;
 function welcomeSeen() { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch (e) { return true; } }
 function markWelcomeSeen() { try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) {} }
 
@@ -2819,29 +2825,96 @@ function setWelcomeUI(playing) {
   if (lbl) lbl.textContent = playing ? 'Pause Welcome' : 'Welcome Message';
 }
 
-function initWelcome() {
+// Look up the welcome file (public metadata call). Returns the playable URL or null.
+async function fetchWelcomeUrl() {
+  try {
+    const r = await fetch(WELCOME_META_URL, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const m = await r.json();
+    return WELCOME_META_URL + '?alt=media&g=' + encodeURIComponent(m.generation || Date.now());
+  } catch (e) { return null; }
+}
+
+function renderWelcome() {
+  const wrap = document.getElementById('welcome-wrap');
+  const btn = document.getElementById('welcome-btn');
+  const note = document.getElementById('welcome-note');
+  const a = document.getElementById('audio-el-welcome');
+  if (!wrap || !btn || !a) return;
+  const url = window._welcomeUrl;
+  const admin = isAdmin();
+  if (url) {
+    if (a.dataset.url !== url) { a.pause(); a.src = url; a.dataset.url = url; }
+    btn.style.display = 'inline-flex';
+    note.style.display = 'none';
+    wrap.style.display = 'flex';
+    if (!welcomeSeen()) {
+      btn.classList.add('pulse');
+      document.getElementById('welcome-callout').style.display = 'flex';
+    }
+  } else {
+    btn.style.display = 'none';
+    document.getElementById('welcome-callout').style.display = 'none';
+    if (admin) {
+      note.textContent = 'Admin note: no welcome audio yet. Open Settings (\u2699) and upload it under Welcome Message. Visitors won\u2019t see the button until you do.';
+      note.style.display = 'block';
+      wrap.style.display = 'flex';
+    } else {
+      note.style.display = 'none';
+      wrap.style.display = 'none';
+    }
+  }
+  renderWelcomeAdmin();
+}
+
+function renderWelcomeAdmin() {
+  const st = document.getElementById('welcome-admin-status');
+  const pl = document.getElementById('welcome-admin-player');
+  const up = document.getElementById('welcome-upload-btn');
+  if (!st) return;
+  const url = window._welcomeUrl;
+  st.textContent = url ? 'Uploaded. Visitors see the Welcome Message button on The Game.' : 'None yet. Upload an .mp3, .m4a or .wav.';
+  if (up) up.textContent = url ? 'Replace audio' : 'Upload audio';
+  if (pl) pl.innerHTML = url ? makeAudioPlayer(url, 'Welcome Message', 'welcome-admin') : '';
+}
+
+async function initWelcome() {
   const a = document.getElementById('audio-el-welcome');
   if (!a || a.dataset.bound) return;
   a.dataset.bound = '1';
   a.addEventListener('play', () => setWelcomeUI(true));
   a.addEventListener('pause', () => setWelcomeUI(false));
   a.addEventListener('ended', () => setWelcomeUI(false));
-  a.addEventListener('error', () => { setWelcomeUI(false); showWelcomeMissing(); });
-  if (!welcomeSeen()) {
-    document.getElementById('welcome-btn')?.classList.add('pulse');
-    const c = document.getElementById('welcome-callout');
-    if (c) c.style.display = 'flex';
-  }
+  a.addEventListener('error', () => {
+    if (!a.getAttribute('src')) return;
+    setWelcomeUI(false);
+    toast('The welcome audio couldn\u2019t play');
+  });
+  window._welcomeUrl = await fetchWelcomeUrl();
+  renderWelcome();
 }
 
-function showWelcomeMissing() {
-  const note = document.getElementById('welcome-note');
-  if (note) {
-    note.textContent = 'The welcome recording isn\u2019t available yet. Read it below instead.';
-    note.style.display = 'block';
+async function uploadWelcomeAudio(event) {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  if (!isAdmin()) { toast('Admin only'); return; }
+  if (!window._storage) { toast('Storage not ready'); return; }
+  const ext = file.name.split('.').pop().toLowerCase();
+  const types = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' };
+  if (!types[ext]) { toast('Use .m4a, .mp3, or .wav'); return; }
+  const st = document.getElementById('welcome-admin-status');
+  if (st) st.textContent = 'Uploading…';
+  try {
+    const ref = window._storageRef(window._storage, 'segments/welcome/welcome');
+    await window._uploadBytes(ref, file, { contentType: types[ext] });
+    window._welcomeUrl = await fetchWelcomeUrl();
+    renderWelcome();
+    toast('Welcome audio uploaded \u2713');
+  } catch (e) {
+    renderWelcomeAdmin();
+    toast('Upload failed: ' + e.message);
   }
-  const d = document.getElementById('welcome-transcript');
-  if (d) d.open = true;
 }
 
 function clearWelcomeFirstVisit() {
@@ -2859,20 +2932,17 @@ function pauseWelcome() {
 
 function toggleWelcome() {
   const a = document.getElementById('audio-el-welcome');
-  if (!a) return;
+  if (!a || !a.getAttribute('src')) return;
   clearWelcomeFirstVisit();
   if (!a.paused) { a.pause(); return; }
   // Stop any segment audio so nothing overlaps
   document.querySelectorAll('.audio-el').forEach(el => { if (el !== a) el.pause(); });
   document.querySelectorAll('.audio-play-btn').forEach(b => { b.textContent = '▶'; });
-  const note = document.getElementById('welcome-note');
-  if (note) note.style.display = 'none';
   const pr = a.play();
   if (pr && pr.catch) pr.catch(err => {
     setWelcomeUI(false);
     if (err && err.name === 'NotAllowedError') toast('Tap again to play');
-    else if (err && err.name === 'AbortError') { /* interrupted by another action */ }
-    else showWelcomeMissing();
+    else if (err && err.name !== 'AbortError') toast('The welcome audio couldn\u2019t play');
   });
 }
 

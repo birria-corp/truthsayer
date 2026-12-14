@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'truthsayer-v5.8';
+const CACHE_VERSION = 'truthsayer-v5.9';
 const NETWORK_FIRST = ['index.html', 'version.json', 'sw.js'];
 const PRECACHE = [
   '/truthsayer/',
