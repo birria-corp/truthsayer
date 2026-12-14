@@ -1,4 +1,4 @@
-<!-- v5.9 -->
+<!-- v6.0 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,8 +8,12 @@
 <meta name="description" content="The Truthsayer — a weekly trivia segment on the Escape Hatch podcast">
 <title>The Truthsayer</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.png">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" sizes="96x96" href="icon-96.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js">
 <style>
   :root {
     --bg: #0d0d0d;
@@ -411,6 +415,8 @@
   .filter-select { min-width: 160px; }
 
   .segment-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 84px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -587,6 +593,14 @@
   .modal-actions { display: flex; gap: 0.875rem; margin-top: 1.5rem; flex-wrap: wrap; }
 
   /* ── TOAST ── */
+  #update-bar {
+    position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 9999;
+    display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.9rem;
+    background: var(--surface2); color: var(--text); border: 1px solid var(--gold-dim);
+    border-radius: var(--radius); box-shadow: 0 4px 18px rgba(0,0,0,.5); font-size: 0.9rem;
+  }
+  #update-bar button { background: var(--gold); color: #111; border: 0; border-radius: 5px; padding: 0.35rem 0.8rem; cursor: pointer; font-weight: 600; }
+  #update-bar #update-bar-x { background: transparent; color: var(--muted); padding: 0.2rem 0.4rem; }
   #toast {
     position: fixed;
     bottom: 1.75rem;
@@ -1332,6 +1346,8 @@
   }
 
   .archive-full-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 150px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -1839,7 +1855,7 @@
 
 <header id="app-header">
   <div class="header-brand">
-    <img src="icon.png" alt="Truthsayer" class="header-logo">
+    <img src="icon-96.png" alt="Truthsayer" class="header-logo" width="38" height="38" decoding="async">
     <span class="header-title">Truthsayer</span>
     <span class="header-version" id="app-version-display"></span>
   </div>
@@ -1935,7 +1951,7 @@
     <!-- HERO ROW -->
     <div class="library-hero">
       <div class="library-logo-box">
-        <img src="logo-dashboard.jpg" alt="The Truthsayer" class="library-logo">
+        <picture><source srcset="logo-dashboard.webp" type="image/webp"><img src="logo-dashboard.jpg" alt="The Truthsayer" class="library-logo" width="150" height="150" decoding="async"></picture>
       </div>
       <div class="library-quote-box">
         <p class="library-quote">&ldquo;No matter how much we ask after the truth, self-awareness is often unpleasant. We do not feel kindly toward the Truthsayer.&rdquo;</p>
@@ -1950,7 +1966,7 @@
 
     <!-- SORT + SEARCH -->
     <div class="library-controls">
-      <input type="text" class="search-input" placeholder="Search film, topic..." id="archive-search" oninput="filterArchive()">
+      <input type="text" class="search-input" placeholder="Search film, topic..." id="archive-search" oninput="filterArchiveSoon()">
       <select class="filter-select" id="archive-filter" onchange="filterArchive()">
         <option value="all">All segments</option>
         <option value="published">Published</option>
@@ -2109,7 +2125,7 @@
   <div class="view active" id="view-game">
     <div class="game-view" id="game-landing" style="display:flex">
       <div class="gl-wrap">
-        <img src="icon.png" alt="The Truthsayer" class="game-logo-img">
+        <img src="icon-192.png" srcset="icon-192.png 1x, icon.png 3x" alt="The Truthsayer" class="game-logo-img" width="160" height="160" decoding="async">
 
         <div class="gl-welcome" id="welcome-wrap" style="display:none">
           <button type="button" class="gl-welcome-btn" id="welcome-btn" onclick="toggleWelcome()" aria-label="Play welcome message" aria-pressed="false" style="display:none">
@@ -2155,7 +2171,7 @@
   <!-- ── ARCHIVE ── -->
   <div class="view" id="view-archive">
     <div class="library-controls">
-      <input type="text" class="search-input" placeholder="Search film, topic, text..." id="archive-search-full" oninput="filterArchiveFull()">
+      <input type="text" class="search-input" placeholder="Search film, topic, text..." id="archive-search-full" oninput="filterArchiveFullSoon()">
       <select class="filter-select" id="archive-filter-status" onchange="filterArchiveFull()">
         <option value="all">All statuses</option>
         <option value="published">Published</option>
@@ -2281,8 +2297,7 @@
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, collection, doc, addDoc, setDoc, getDocs, getDoc, deleteDoc, query, where, orderBy, serverTimestamp, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, getDocs, getDocsFromCache, getDoc, deleteDoc, query, where, orderBy, serverTimestamp, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyCrTmJNohK-7_t2BHx70HA6AfLmZyryLUY",
@@ -2295,16 +2310,32 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
-const storage = getStorage(app);
+// v6.0: persistent local cache (IndexedDB) so repeat visits can paint from cache
+// while the server read runs. Reads still go to the server (getDocs), so cached
+// data is never trusted over fresh data. Falls back to the default cache.
+let db;
+try {
+  db = ('indexedDB' in window)
+    ? initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })
+    : getFirestore(app);
+} catch (e) {
+  console.warn('Persistent cache unavailable, using default', e);
+  db = getFirestore(app);
+}
 const provider = new GoogleAuthProvider();
 
 window._auth = auth;
 window._db = db;
-window._storage = storage;
-window._storageRef = storageRef;
-window._uploadBytes = uploadBytes;
-window._getDownloadURL = getDownloadURL;
+// Storage SDK loads on first upload (admin only). Resolves to { storage, ref, uploadBytes, getDownloadURL }.
+let _storageP = null;
+window._loadStorage = function() {
+  if (!_storageP) {
+    _storageP = import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js')
+      .then(m => ({ storage: m.getStorage(app), ref: m.ref, uploadBytes: m.uploadBytes, getDownloadURL: m.getDownloadURL }))
+      .catch(e => { _storageP = null; throw e; });
+  }
+  return _storageP;
+};
 window._provider = provider;
 window._signInWithPopup = signInWithPopup;
 window._signInWithRedirect = signInWithRedirect;
@@ -2337,29 +2368,75 @@ window._callFn = async function(name, data) {
   return (await fn(data)).data;
 };
 
-window._loadSegments = async function() {
+// ── Segment loading (v6.0) ──
+// First load: paint from the persistent cache (if any), then replace with the server read.
+// Auth changes that keep the same admin status skip the reload (see onAuthReady).
+// Public path reads only `segmentsPublic`. Admin path reads `segments` (admin-only by rules).
+let _segLoad = null, _segLoadMode = null;
+function _applySegments(snap, admin) {
+  const all = [];
+  snap.forEach(d => all.push(admin ? { id: d.id, ...d.data() } : { ...d.data(), id: d.id, _pub: true }));
+  _setSegments(all, admin);
+}
+function _setSegments(all, admin) {
+  all.sort((a, b) => (a.episodeNumber || 0) - (b.episodeNumber || 0));
+  window._allSegments = admin ? all : all.filter(s => s.status === 'published' || s.status === 'scheduled');
+  renderDashboard();
+}
+async function _doLoad(admin) {
+  const col = collection(db, admin ? 'segments' : 'segmentsPublic');
+  if (window._loadedMode !== (admin ? 'admin' : 'public')) window._allSegments = null; // never show the other mode's data
+  let painted = false;
+  if (!window._allSegments) {
+    try {
+      const c = await getDocsFromCache(col);
+      if (!c.empty) { _applySegments(c, admin); painted = true; }
+    } catch (_) { /* no cache yet */ }
+  }
   try {
-    // Admin reads the private master (answers included). Everyone else reads
-    // the sanitized `segmentsPublic` mirror — no isTrue, no reveal text/audio,
-    // no unaired content. Answers come from the checkAnswer Cloud Function.
-    const admin = !!(window.isAdminUser && window.isAdminUser());
-    const snap = await getDocs(collection(db, admin ? 'segments' : 'segmentsPublic'));
-    const all = [];
-    snap.forEach(d => all.push(admin ? { id: d.id, ...d.data() } : { ...d.data(), id: d.id, _pub: true }));
-    all.sort((a, b) => (a.episodeNumber || 0) - (b.episodeNumber || 0));
-    window._allSegments = admin ? all : all.filter(s => s.status === 'published' || s.status === 'scheduled');
-    renderDashboard();
-  } catch(e) {
+    _applySegments(await getDocs(col), admin);
+    window._loadedMode = admin ? 'admin' : 'public';
+  } catch (e) {
     console.error('Load error', e);
+    if (painted || window._allSegments) { if (window.toast) window.toast('Could not refresh: ' + e.message); return; }
     const list = document.getElementById('recent-list');
     if (list) list.innerHTML = '<div class="empty-state"><p>Could not load segments. Check your connection and reload.</p></div>';
     if (window.toast) window.toast('Load failed: ' + e.message);
   }
+}
+window._loadSegments = function(force) {
+  const admin = !!(window.isAdminUser && window.isAdminUser());
+  const mode = admin ? 'admin' : 'public';
+  if (!force && _segLoad && _segLoadMode === mode) return _segLoad;
+  const prev = _segLoad;
+  _segLoadMode = mode;
+  const p = (prev ? prev.catch(() => {}) : Promise.resolve()).then(() => _doLoad(admin));
+  _segLoad = p;
+  p.finally(() => { if (_segLoad === p) _segLoad = null; });
+  return p;
+};
+// Admin: re-read one doc from the server after a save instead of the whole collection.
+// Falls back to a full reload on any error.
+window._reloadSegment = async function(id) {
+  if (!(window.isAdminUser && window.isAdminUser())) return window._loadSegments(true);
+  try {
+    const snap = await getDoc(doc(db, 'segments', id));
+    if (snap.metadata && snap.metadata.fromCache && !snap.exists()) throw new Error('cache miss');
+    const list = (window._allSegments || []).filter(s => s.id !== id);
+    if (snap.exists()) list.push({ id: snap.id, ...snap.data() });
+    _setSegments(list, true);
+  } catch (e) {
+    console.warn('Single-doc reload failed, full reload', e);
+    return window._loadSegments(true);
+  }
+};
+window._removeSegmentLocal = function(id) {
+  _setSegments((window._allSegments || []).filter(s => s.id !== id), !!(window.isAdminUser && window.isAdminUser()));
 };
 </script>
 
 <script>
-const APP_VERSION = '5.9';
+const APP_VERSION = '6.0';
 document.addEventListener('DOMContentLoaded', () => { if (typeof initWelcome === 'function') initWelcome(); });
 const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
 
@@ -2641,10 +2718,10 @@ async function saveSegment(status) {
       updatedAt: window._serverTimestamp()
     };
 
-    await window._addDoc(window._collection(window._db, 'segments'), data);
+    const newRef = await window._addDoc(window._collection(window._db, 'segments'), data);
     toast(status === 'published' ? 'Segment published ✓' : 'Draft saved ✓');
     clearForm();
-    await window._loadSegments();
+    await window._reloadSegment(newRef.id);
     if (status === 'published') showView('archive');
   } catch(e) {
     toast('Error: ' + e.message);
@@ -2727,10 +2804,29 @@ window.onAuthReady = function(user) {
   updateAuthUI(user);
   if (typeof renderWelcome === 'function') renderWelcome();
   if (!window._loadSegments) return;
-  Promise.resolve(window._loadSegments()).then(() => {
+  // Skip the reload when the auth change keeps the same admin status and data is already loaded
+  // (e.g. a token refresh, or a visitor signing in who is not an admin).
+  const mode = isAdmin() ? 'admin' : 'public';
+  const reuse = Promise.resolve(window._allSegments && window._loadedMode === mode ? null : window._loadSegments());
+  reuse.then(() => {
     if (window._deepLinkPending) { window._deepLinkPending = false; routeFromHash(); }
   });
 };
+
+// Search helpers (v6.0): lowercase haystack built once per segment object, input debounced.
+// Reloads replace the segment objects, so the cache never outlives the data it was built from.
+const HAY_A = ['film','topic','trueStory','fullText'];
+const HAY_B = ['film','topic','trueStory','fullText','setupText','revealText'];
+function segHay(s, slot, keys) {
+  if (s[slot] === undefined) {
+    // non-enumerable so it never leaks into saves or JSON exports
+    Object.defineProperty(s, slot, { value: keys.map(k => (s[k] || '')).join('\n').toLowerCase(), enumerable: false, writable: true, configurable: true });
+  }
+  return s[slot];
+}
+function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
+const filterArchiveSoon = debounce(() => filterArchive(), 150);
+const filterArchiveFullSoon = debounce(() => filterArchiveFull(), 150);
 
 function filterArchive() {
   const q = (document.getElementById('archive-search')?.value || '').toLowerCase();
@@ -2746,7 +2842,7 @@ function filterArchive() {
     }
     if (f !== 'all' && effectiveStatus(s) !== f) return false;
     if (!q) return true;
-    return ['film','topic','trueStory','fullText'].some(k => (s[k] || '').toLowerCase().includes(q));
+    return segHay(s, '_hayA', HAY_A).includes(q);
   });
 
   const filtered = sortSegments(base, dashSortField, dashSortDir);
@@ -2899,15 +2995,15 @@ async function uploadWelcomeAudio(event) {
   event.target.value = '';
   if (!file) return;
   if (!isAdmin()) { toast('Admin only'); return; }
-  if (!window._storage) { toast('Storage not ready'); return; }
   const ext = file.name.split('.').pop().toLowerCase();
   const types = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' };
   if (!types[ext]) { toast('Use .m4a, .mp3, or .wav'); return; }
   const st = document.getElementById('welcome-admin-status');
   if (st) st.textContent = 'Uploading…';
   try {
-    const ref = window._storageRef(window._storage, 'segments/welcome/welcome');
-    await window._uploadBytes(ref, file, { contentType: types[ext] });
+    const S = await window._loadStorage();
+    const ref = S.ref(S.storage, 'segments/welcome/welcome');
+    await S.uploadBytes(ref, file, { contentType: types[ext] });
     window._welcomeUrl = await fetchWelcomeUrl();
     renderWelcome();
     toast('Welcome audio uploaded \u2713');
@@ -3263,7 +3359,7 @@ function filterArchiveFull() {
   const filtered = segments.filter(s => {
     if (f !== 'all' && s.status !== f) return false;
     if (!q) return true;
-    return ['film','topic','trueStory','fullText','setupText','revealText'].some(k => (s[k] || '').toLowerCase().includes(q));
+    return segHay(s, '_hayB', HAY_B).includes(q);
   }).sort((a, b) => (b.episodeNumber || 0) - (a.episodeNumber || 0));
 
   const list = document.getElementById('archive-full-list');
@@ -3629,7 +3725,7 @@ async function saveEdit() {
 
     toast('Saved ✓');
     cancelEdit();
-    await window._loadSegments();
+    await window._reloadSegment(window._editingId);
     openModal(window._editingId);
   } catch(e) {
     toast('Save failed: ' + e.message);
@@ -3712,7 +3808,6 @@ async function uploadAudio(event, type) {
   if (!file) return;
   const id = window._editingId;
   if (!id) { toast('No segment selected'); return; }
-  if (!window._storage) { toast('Storage not ready'); return; }
 
   const ext = file.name.split('.').pop().toLowerCase();
   const allowed = ['m4a', 'mp3', 'wav'];
@@ -3724,9 +3819,10 @@ async function uploadAudio(event, type) {
   try {
     const pathKey = type === 'question' ? 'question' : type === 'reveal' ? 'reveal' : 'special';
     const path = `segments/${id}/${pathKey}.${ext}`;
-    const ref = window._storageRef(window._storage, path);
-    await window._uploadBytes(ref, file);
-    const url = await window._getDownloadURL(ref);
+    const S = await window._loadStorage();
+    const ref = S.ref(S.storage, path);
+    await S.uploadBytes(ref, file);
+    const url = await S.getDownloadURL(ref);
 
     // Write URL back to Firestore
     const field = type === 'question' ? 'questionAudioUrl' : type === 'reveal' ? 'revealAudioUrl' : 'specialAudioUrl';
@@ -3800,7 +3896,7 @@ async function deleteSegment(id) {
   try {
     await window._deleteDoc(window._doc(window._db, 'segments', id));
     closeModalDirect();
-    await window._loadSegments();
+    window._removeSegmentLocal(id);
     toast('Deleted');
   } catch(e) { toast('Delete failed: ' + e.message); }
 }
@@ -3848,27 +3944,62 @@ async function checkForUpdates() {
     }
 
     btn.textContent = 'Updating...';
-
-    // Unregister service workers
-    if ('serviceWorker' in navigator) {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map(r => r.unregister()));
-    }
-
-    // Clear all caches
-    if ('caches' in window) {
-      const keys = await caches.keys();
-      await Promise.all(keys.map(k => caches.delete(k)));
-    }
-
-    toast('Updated to v' + server + ' — reloading...');
-    setTimeout(() => location.reload(true), 1000);
+    toast('Updating to v' + server + ' — reloading...');
+    await hardRefresh();
 
   } catch(e) {
     btn.textContent = 'Check failed';
     setTimeout(() => { btn.disabled = false; btn.textContent = 'Check for Updates'; }, 2000);
   }
 }
+
+// Purge service workers + caches, warm the HTTP cache with the new page, reload.
+async function hardRefresh() {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+    // GitHub Pages sends max-age=600; cache:'reload' makes the reload below pick up the new page.
+    await fetch('index.html', { cache: 'reload' }).catch(() => {});
+  } finally {
+    setTimeout(() => location.reload(), 600);
+  }
+}
+
+// On load: check version.json once. Newer version -> show an Update bar.
+// {"killSW": true} in version.json purges workers/caches once per session (kill switch).
+function showUpdateBar(server) {
+  if (document.getElementById('update-bar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'update-bar';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = '<span>v' + esc(String(server)) + ' is available.</span><button type="button" id="update-bar-btn">Update</button><button type="button" id="update-bar-x" aria-label="Dismiss">✕</button>';
+  document.body.appendChild(bar);
+  document.getElementById('update-bar-btn').onclick = () => { bar.querySelector('span').textContent = 'Updating…'; hardRefresh(); };
+  document.getElementById('update-bar-x').onclick = () => bar.remove();
+}
+function watchForUpdates() {
+  setTimeout(async () => {
+    try {
+      const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      const data = await res.json();
+      let killed = null;
+      try { killed = sessionStorage.getItem('TS_nosw'); } catch (_) {}
+      if (data.killSW && !killed) {
+        try { sessionStorage.setItem('TS_nosw', '1'); } catch (_) {}
+        await hardRefresh();
+        return;
+      }
+      if (data.version && data.version !== APP_VERSION) showUpdateBar(data.version);
+    } catch (_) { /* offline: nothing to do */ }
+  }, 4000);
+}
+window.addEventListener('load', watchForUpdates);
 
 // ── LIBRARY EXPORT ──
 async function exportLibrary() {
@@ -4160,7 +4291,7 @@ async function runBulkImport() {
   summary.textContent = 'Import done — ' + success + ' imported, ' + skipped + ' skipped, ' + failed + ' failed.';
   document.getElementById('bulk-log').prepend(summary);
 
-  await window._loadSegments();
+  await window._loadSegments(true);
   toast('Import complete — ' + success + ' imported, ' + skipped + ' skipped');
 
   bulkSegments = null;
@@ -4255,7 +4386,7 @@ async function runBatchEdit() {
   summary.textContent = 'Batch edit done — ' + success + ' updated, ' + notFound + ' not found, ' + failed + ' failed.';
   document.getElementById('bulk-log').prepend(summary);
 
-  await window._loadSegments();
+  await window._loadSegments(true);
   toast('Batch edit complete — ' + success + ' updated');
 
   bulkSegments = null;

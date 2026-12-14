@@ -18,6 +18,7 @@ exclude:
   - .firebaserc
   - DEPLOY.md
   - DEPLOY-CLOUDSHELL.md
+  - DEPLOY-v6.0.md
   - PUNCHLIST.md
   - firestore.rules
   - storage.rules

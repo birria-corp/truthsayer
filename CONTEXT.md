@@ -15,7 +15,7 @@
 - **Status:** Active
 - **Repo:** https://github.com/birria-corp/truthsayer
 - **Live URL:** https://birria-corp.github.io/truthsayer/
-- **Current version:** v5.9
+- **Current version:** v6.0
 - **Stack:** Single-file HTML, vanilla JS, Firebase Firestore + Storage + Auth, GitHub Pages
 
 ---
@@ -86,6 +86,12 @@
 - `APP_VERSION` constant in index.html
 - `version.json`
 - `CACHE_VERSION` in sw.js
+
+### Performance design (v6.0)
+- Firestore `initializeFirestore` with persistent multi-tab cache. `_loadSegments`: cache paint (`getDocsFromCache`) then server `getDocs`; the other mode's data is dropped on admin/visitor switch. `_reloadSegment(id)` re-reads one doc (admin save/create), `_removeSegmentLocal(id)` after delete, `_loadSegments(true)` after bulk jobs. Visitors only ever read `segmentsPublic`.
+- Storage SDK lazy: `window._loadStorage()` returns `{storage, ref, uploadBytes, getDownloadURL}`.
+- SW: page = stale-while-revalidate (revalidates with `cache:'no-cache'`, cached copy older than 3 days is not served first); `version.json` and `sw.js` never intercepted; no skipWaiting. Update path = Update bar -> `hardRefresh()` (unregister, clear caches, reload).
+- Known trade-off: an admin's browser keeps the master `segments` docs in IndexedDB after sign-out (code never reads them in visitor mode).
 
 ### segmentId format (field, not doc ID)
 - `ep-{episodeNumber}-{film-slug}` — primary format
@@ -174,6 +180,8 @@ Note: `recordDate` is deprecated — use `airDate` only.
 - Paste the v5.3 `segments` read rule into Firebase console (after deploying v5.3 — the old open rule still accepts the new query)
 - Run Settings → Remove author emails once
 - Confirm in DevTools → Application that sw.js registers on the live site
+- v6.0 deploy: follow DEPLOY-v6.0.md; after pushing, reload twice (stale-while-revalidate shows the old page once)
+- Service worker kill switches: open `.../truthsayer/?nosw=1` on a device stuck on a bad version; or put `"killSW": true` in version.json for one deploy
 
 ---
 
@@ -181,6 +189,7 @@ Note: `recordDate` is deprecated — use `airDate` only.
 
 | Version | Changes |
 |---------|---------|
+| v6.0 | Performance release, no feature changes. Smaller images (icon 512/192/96, maskable 192/512, WebP library logo with JPG fallback). Firestore persistent cache: repeat visits paint from cache, then the server read replaces it; admin saves reload only the changed doc; auth changes with the same admin status skip the reload. Firebase Storage SDK loads on first upload only; modulepreload hints for app/auth/firestore. Search debounced (150 ms) with a precomputed lowercase string per segment; `content-visibility:auto` on cards. Service worker: stale-while-revalidate for the page, no skipWaiting, no hardcoded paths, tolerant precache, kill switches (`?nosw=1`, `killSW` in version.json). In-app Update bar when version.json is newer. Manifest has separate any/maskable icons |
 | v5.9 | Welcome Message audio is managed in the app: admin uploads it in Settings, stored at Storage `segments/welcome/welcome` (no rules change). Button hidden from visitors until it exists; transcript removed from the page; click-only play/pause. Includes everything in v5.8 |
 | v5.8 | The Game is the first tab and the landing page. Welcome Message button (click-only, plays `welcome.mp3`, transcript toggle, falls back to transcript if the file is missing; key `TS_welcomeSeen`). How to play section. Play Game renamed Play Random Segment. Search Segments box finds aired segments by episode number, TS number, film or topic. Game card gets a Search Segments button |
 | v5.7 | Share links go through the `share` Cloud Function so previews show "The Truthsayer - <film>" and the logo (og-image.jpg); drafts/unaired get generic tags |
