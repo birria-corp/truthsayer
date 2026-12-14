@@ -1,0 +1,92 @@
+# Deploy v5.6 from your browser (Google Cloud Shell)
+
+No installs on your computer. Cloud Shell is a terminal inside the Google Cloud console, already signed in as you. Total time: about 20 minutes, mostly waiting.
+
+You need: `truthsayer-functions-v5.6.zip` (from Claude) and the v5.6 site files for GitHub Desktop.
+
+## Part A: back up (2 min)
+1. Open the live app (https://birria-corp.github.io/truthsayer/), sign in as admin, Settings → **Export Library JSON**. Keep the downloaded file.
+
+## Part B: open Cloud Shell and upload the zip (3 min)
+1. Go to https://console.cloud.google.com/?project=zeptrack-f8720 and sign in with the account that owns the project (the one that shows `spencerkane7@cloudshell`).
+2. Top right, click the **terminal icon** (">_", "Activate Cloud Shell"). Click **Continue/Authorize** if asked. A terminal opens at the bottom.
+3. In the terminal's top-right, click **⋮ (More)** → **Upload** → choose `truthsayer-functions-v5.6.zip` → **Upload**. Wait for "Upload complete".
+
+## Part C: install (2 min). Paste this whole block, press Enter
+```
+gcloud config set project zeptrack-f8720 && unzip -oq ~/truthsayer-functions-v5.6.zip -d ~/ts-deploy && cd ~/ts-deploy/functions && npm install && npm test && cd ..
+```
+Success: the last lines say `# pass 9` and `# fail 0`. Warnings about "deprecated" packages are normal.
+
+## Part D: sign in the Firebase tool (1 min)
+```
+firebase login --no-localhost
+```
+- Answer `n` if it asks about usage data (either answer is fine).
+- It prints a long https link. Click it, choose your Google account, **Allow**.
+- The page shows a code. Copy it, paste it into the terminal, press Enter.
+- Success: `✔ Success! Logged in as ...`.
+
+(If `firebase: command not found`, run `npm install -g firebase-tools` and try again.)
+
+## Part E: deploy the functions (5-10 min)
+```
+cd ~/ts-deploy && firebase deploy --only functions --project zeptrack-f8720
+```
+Questions it may ask:
+- Enable APIs (Cloud Build, Artifact Registry, Eventarc, Cloud Scheduler…): it usually does this itself. If asked, answer **Y**.
+- "How many days to keep container images" (cleanup policy): type `1`, Enter.
+- Anything about overwriting/deleting other functions: answer **N** and stop; tell Claude (ZepTrack may have its own functions; this deploy only touches the four below).
+
+Success looks like: `✔ Deploy complete!` and four functions listed: `syncPublicSegment`, `promoteScheduled`, `rebuildPublicSegments`, `checkAnswer`.
+
+Common errors:
+| You see | Do |
+|---|---|
+| `Permission denied while using the Eventarc Service Agent` or `...service account... try again in a few minutes` | First-deploy delay. Wait 3 minutes, run the same deploy command again. |
+| `Billing account ... not configured` | Blaze not attached to this project. Check console → Billing. |
+| `Firestore ... location ... trigger region` / region mismatch | Tell Claude the Firestore location (console → Firestore → Settings). |
+| `Could not authenticate` | Repeat Part D. |
+| Node/runtime version error | Copy the message to Claude. |
+| One function fails, others succeed | Run the same deploy command again once. If it still fails, send Claude the message. |
+
+## Part F: allow signed audio links (1 min)
+```
+gcloud iam service-accounts add-iam-policy-binding 791166858370-compute@developer.gserviceaccount.com --member="serviceAccount:791166858370-compute@developer.gserviceaccount.com" --role="roles/iam.serviceAccountTokenCreator" --project=zeptrack-f8720
+```
+Success: prints `bindings:` ... and `etag:`. If it says the service account does not exist, tell Claude (the function logs show which account it runs as).
+
+## Part G: push the site, then fill the public copy (10 min)
+Do this in GitHub Desktop. Use `Truthsayer-v5.6.zip` (all site files).
+1. Open **GitHub Desktop**, select the **truthsayer** repository, click **Fetch origin**, then **Pull origin** if it offers it. Always pull first.
+2. Click **Repository → Show in Explorer** (Mac: Show in Finder) to open the repo folder.
+3. Unzip `Truthsayer-v5.6.zip` anywhere, open the unzipped folder, select everything inside, copy, and paste into the repo folder. Choose **Replace the files in the destination** when asked. Don't delete anything.
+4. Back in GitHub Desktop the left side lists changed files: `index.html`, `sw.js`, `version.json`, the new `functions/` files, `firebase.json` and others. If `Claude outputs` files appear, leave them as they are.
+5. Bottom left, in **Summary** type: `v5.6 — server-side answer checking`. Click **Commit to main**.
+6. Click **Push origin** (top). Wait about 2 minutes for GitHub Pages.
+7. Open https://birria-corp.github.io/truthsayer/ and reload twice. The header (or Settings) should say **v5.6**.
+8. Sign in as admin, **Settings → Rebuild public mirror → Run**. Success: `Mirror: 166 written, 0 unchanged...`. Visitors see an empty list from the push until this finishes, so do step 8 right away.
+
+## Part H: check signed out (3 min)
+Open a private/incognito window on the live app and check: the library lists segments, Game works, a guess shows the reveal and the A audio plays, a "Coming Soon" card shows only title and date.
+
+## Part I: close the old doors (5 min). This is the step that stops the leak
+1. https://console.firebase.google.com → project **zeptrack-f8720** → **Firestore Database → Rules**. Replace the `match /segments/{segmentId} { ... }` block with the two blocks from `firestore.rules` (`segments` admin-only, `segmentsPublic` public read). Leave ZepTrack's blocks alone. **Publish**.
+2. **Storage → Rules**: replace the `match /segments/{segmentDoc}/{fileName}` block with the one in `storage.rules`. **Publish**.
+Send Claude a screenshot of each rules page before you publish if you are unsure.
+
+## Part J: lock reveal audio (5 min, back in Cloud Shell)
+First do Part H again, and confirm A audio still plays after Part I.
+Dry run, changes nothing:
+```
+cd ~/ts-deploy/functions && node scripts/lock-reveal-audio.js
+```
+Paste the summary lines to Claude. If Claude says go:
+```
+node scripts/lock-reveal-audio.js --apply
+```
+Test A audio again signed out. Undo any time with `node scripts/lock-reveal-audio.js --restore` (run from the same folder; keep the two `reveal-*-backup.json` files it creates).
+Do not run `--revoke-tokens` unless Claude says to.
+
+## If something looks wrong
+Stop and send Claude the exact text. Nothing here deletes data; the segments themselves are never edited.

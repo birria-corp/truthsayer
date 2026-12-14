@@ -8,9 +8,13 @@ rules_version = '2';
 // Paste the `match /segments/{segmentId}` block into the existing ruleset in
 // Firebase console → Firestore → Rules, alongside the ZepTrack matches.
 //
-// Public reads are limited to published + scheduled. The app's public query
-// uses where('status','in',['published','scheduled']) to match — Firestore
-// rules are not filters, so an unfiltered public query would be rejected.
+// v5.6: answers no longer live in a public-readable doc.
+//   segments        private master (isTrue, reveal text/audio, unaired content).
+//                   Admin read/write only.
+//   segmentsPublic  sanitized mirror written ONLY by the Cloud Function
+//                   (Admin SDK bypasses rules). World-readable, never writable.
+//   segmentKeys     server-only lookup; no match block = denied to clients.
+// Answer checking is the checkAnswer Cloud Function (see functions/).
 // ─────────────────────────────────────────────────────────────────────────
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -18,9 +22,11 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == 'ZbRaWy2Ld5MPG0AtzyElphKWUiZ2';
     }
     match /segments/{segmentId} {
-      allow read: if isTruthsayerAdmin()
-                  || resource.data.status in ['published', 'scheduled'];
-      allow write: if isTruthsayerAdmin();
+      allow read, write: if isTruthsayerAdmin();
+    }
+    match /segmentsPublic/{pubId} {
+      allow read: if true;
+      allow write: if false;
     }
   }
 }

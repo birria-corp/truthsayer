@@ -1,4 +1,4 @@
-<!-- v5.2 -->
+<!-- v5.6 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -448,6 +448,22 @@
     transition: background 0.15s, color 0.15s;
   }
   .card-btn-audio:hover { background: #5ba3e8; color: #000; }
+
+  .card-btn-share {
+    background: transparent;
+    border: 1.5px solid var(--muted);
+    color: var(--muted);
+    font-size: 0.72rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    line-height: 1.4;
+    transition: background 0.15s, color 0.15s;
+  }
+  .card-btn-share:hover { background: var(--muted); color: #000; }
+  .game-share-btn { margin-left: auto; }
+  .game-card-header { position: relative; }
 
   .card-btn-view {
     background: transparent;
@@ -1830,6 +1846,13 @@
         </div>
         <button class="btn btn-secondary btn-sm" id="settings-strip-email-btn" onclick="stripAuthorEmails()">Run</button>
       </div>
+      <div class="settings-row">
+        <div class="settings-row-info">
+          <div class="settings-row-title">Rebuild public mirror</div>
+          <div class="settings-row-sub">Re-sync what visitors can read from the private segments. Safe to repeat; never edits segments</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="settings-rebuild-btn" onclick="rebuildPublicMirror()">Run</button>
+      </div>
     </div>
 
     <div class="settings-section">
@@ -2212,17 +2235,23 @@ onAuthStateChanged(auth, user => {
   if (window.onAuthReady) window.onAuthReady(user);
 });
 
+// Callable Cloud Functions. The SDK module loads on first use so the initial
+// page load does not pay for it.
+window._callFn = async function(name, data) {
+  const m = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js');
+  const fn = m.httpsCallable(m.getFunctions(app, 'us-central1'), name);
+  return (await fn(data)).data;
+};
+
 window._loadSegments = async function() {
   try {
-    // Admin reads everything. Public reads only published + scheduled — the
-    // query must match the Firestore read rule (rules are not filters).
+    // Admin reads the private master (answers included). Everyone else reads
+    // the sanitized `segmentsPublic` mirror — no isTrue, no reveal text/audio,
+    // no unaired content. Answers come from the checkAnswer Cloud Function.
     const admin = !!(window.isAdminUser && window.isAdminUser());
-    const src = admin
-      ? collection(db, 'segments')
-      : query(collection(db, 'segments'), where('status', 'in', ['published', 'scheduled']));
-    const snap = await getDocs(src);
+    const snap = await getDocs(collection(db, admin ? 'segments' : 'segmentsPublic'));
     const all = [];
-    snap.forEach(d => all.push({ id: d.id, ...d.data() }));
+    snap.forEach(d => all.push(admin ? { id: d.id, ...d.data() } : { ...d.data(), id: d.id, _pub: true }));
     all.sort((a, b) => (a.episodeNumber || 0) - (b.episodeNumber || 0));
     window._allSegments = admin ? all : all.filter(s => s.status === 'published' || s.status === 'scheduled');
     renderDashboard();
@@ -2236,7 +2265,7 @@ window._loadSegments = async function() {
 </script>
 
 <script>
-const APP_VERSION = '5.4';
+const APP_VERSION = '5.6';
 const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
 
 // ── AUTH ──
@@ -2316,6 +2345,7 @@ function handleAuthClick() {
 // ── NAV ──
 function showView(id) {
   if ((id === 'new-segment' || id === 'archive') && !isAdmin()) return;
+  if (location.hash.startsWith('#/play/')) history.replaceState(null, '', location.pathname + location.search);
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
   document.getElementById('view-' + id)?.classList.add('active');
@@ -2399,6 +2429,7 @@ function todayLocal() {
 }
 // Scheduled segments whose airDate has arrived (local date) behave as published
 function effectiveStatus(s) {
+  if (s._pub) return s.status; // public mirror: the server already decided if it aired
   if (s.status === 'scheduled' && s.airDate && s.airDate <= todayLocal()) return 'published';
   return s.status;
 }
@@ -2407,7 +2438,11 @@ function isGamePlayable(s) {
   return isEffectivelyPublished(s) &&
     s.playable !== false &&
     Array.isArray(s.entries) && s.entries.length >= 2 &&
-    s.entries.some(e => e.isTrue);
+    isGated(s);
+}
+// Has a correct answer to check. Public docs carry a `gated` flag instead of isTrue.
+function isGated(s) {
+  return !!s.gated || (Array.isArray(s.entries) && s.entries.some(e => e.isTrue));
 }
 // Returns an error string, or '' when the entry set is valid for the variant
 function validateEntries(variant, list) {
@@ -2594,7 +2629,10 @@ window.isAdminUser = isAdmin;
 
 window.onAuthReady = function(user) {
   updateAuthUI(user);
-  if (window._loadSegments) window._loadSegments();
+  if (!window._loadSegments) return;
+  Promise.resolve(window._loadSegments()).then(() => {
+    if (window._deepLinkPending) { window._deepLinkPending = false; routeFromHash(); }
+  });
 };
 
 function filterArchive() {
@@ -2656,6 +2694,7 @@ function filterArchive() {
           <div class="card-actions">
             ${(s.questionAudioUrl || s.revealAudioUrl || s.specialAudioUrl) ? `<button class="card-btn-audio" onclick="event.stopPropagation();${isGamePlayable(s) ? `previewGame('${s.id}')` : `openModal('${s.id}')`}" title="Has audio">🔊</button>` : ''}
             ${isGamePlayable(s) ? `<button class="card-btn-play" onclick="event.stopPropagation();previewGame('${s.id}')">Game</button>` : ''}
+            ${isGamePlayable(s) ? `<button class="card-btn-share" onclick="event.stopPropagation();shareSegment('${s.id}')" title="Share link to play this segment">Share</button>` : ''}
             <button class="card-btn-view" onclick="event.stopPropagation();openModal('${s.id}')">View</button>
           </div>
           <div class="card-meta">
@@ -2701,13 +2740,10 @@ function startGame() {
 function renderGameCard(s) {
   const entries = s.entries || [];
 
-  // Use stored setupText/revealText fields if available
   const introText = s.setupText || (s.fullText || '').split(/\n#1\s*[—-]/)[0].trim();
-  const revealText = s.revealText || '';
 
   const spAudioHtml = s.specialAudioUrl ? makeAudioPlayer(s.specialAudioUrl, 'Special Audio', 'game-special') : '';
   const qAudioHtml = s.questionAudioUrl ? makeAudioPlayer(s.questionAudioUrl, 'Q Audio', 'game-q') : '';
-  const aAudioHtml = s.revealAudioUrl ? makeAudioPlayer(s.revealAudioUrl, 'A Audio', 'game-a') : '';
 
   document.getElementById('game-card-content').innerHTML = `
     <div class="game-card-header">
@@ -2715,6 +2751,7 @@ function renderGameCard(s) {
         ${s.episodeNumber ? `<span class="game-meta-ep">Ep ${s.episodeNumber}</span>` : ''}
         ${s.tsNumber ? `<span class="game-meta-ts">TS-${s.tsNumber}</span>` : ''}
         ${s.airDate ? `<span class="game-meta-date">${esc(s.airDate)}</span>` : ''}
+        ${isGamePlayable(s) ? `<button class="card-btn-share game-share-btn" onclick="shareSegment('${s.id}')" title="Share link to play this segment">Share</button>` : ''}
       </div>
       <div class="game-meta-film">${esc(s.film)}</div>
     </div>
@@ -2735,8 +2772,6 @@ function renderGameCard(s) {
   `;
   window._gameSelected = null;
   window._gameSubmitted = false;
-  window._gameRevealText = revealText;
-  window._gameRevealAudio = aAudioHtml;
 }
 
 function selectGameEntry(btn, index) {
@@ -2746,43 +2781,55 @@ function selectGameEntry(btn, index) {
   window._gameSelected = index;
 }
 
-function submitGameGuess() {
+async function submitGameGuess() {
   if (window._gameSubmitted) return;
   if (window._gameSelected === null) { toast('Pick an answer first'); return; }
   window._gameSubmitted = true;
 
   const s = _gameCurrentSegment;
-  const entries = s.entries || [];
-  const isCorrect = !!entries[window._gameSelected]?.isTrue;
+  const picked = window._gameSelected;
+  const submitBtn = document.getElementById('gc-submit');
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Checking…'; }
+
+  // The answer is checked server-side; the client never holds isTrue.
+  let res;
+  try {
+    res = await window._callFn('checkAnswer', { id: s.id, choice: picked });
+  } catch (e) {
+    window._gameSubmitted = false;
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit answer'; }
+    toast('Could not check answer: ' + (e.message || e), 5000);
+    return;
+  }
+  if (_gameCurrentSegment !== s) return; // moved to another segment meanwhile
+
+  const isCorrect = !!res.correct;
+  const trueIdx = new Set(res.correctIdx || []);
 
   // Style pills and show indicators — every true entry is marked correct
   document.querySelectorAll('#gc-entries .game-card-pill').forEach((p, i) => {
     p.disabled = true;
     const indicator = document.getElementById('gc-indicator-' + i);
-    if (entries[i]?.isTrue) {
+    if (trueIdx.has(i)) {
       p.classList.add('correct');
       if (indicator) indicator.innerHTML = '<span class="gc-check">✓</span>';
-    } else if (i === window._gameSelected && !isCorrect) {
+    } else if (i === picked && !isCorrect) {
       p.classList.add('wrong');
       if (indicator) indicator.innerHTML = '<span class="gc-cross">✗</span>';
     }
   });
 
-  // Hide submit button
-  const submitBtn = document.getElementById('gc-submit');
   if (submitBtn) submitBtn.style.display = 'none';
 
   // Show reveal (A audio + text)
   const revealEl = document.getElementById('gc-reveal');
   if (revealEl) {
     revealEl.className = 'game-card-reveal show';
-    const revealText = window._gameRevealText || '';
     revealEl.innerHTML =
-      (window._gameRevealAudio || '') +
-      (revealText ? `<div class="gc-reveal-text">${esc(revealText)}</div>` : '');
+      (res.revealAudioUrl ? makeAudioPlayer(res.revealAudioUrl, 'A Audio', 'game-a') : '') +
+      (res.revealText ? `<div class="gc-reveal-text">${esc(res.revealText)}</div>` : '');
   }
 
-  // Show play again
   const playAgain = document.getElementById('gc-play-again');
   if (playAgain) playAgain.classList.add('show');
 }
@@ -2809,6 +2856,93 @@ function exitPreview() {
   const exitBtn = document.getElementById('exit-preview-btn');
   if (exitBtn) exitBtn.style.display = 'none';
 }
+
+// ── SHARE / DEEP LINKS ──
+// Link format: <app url>/#/play/<segment doc id>. The link carries no answers.
+const SHARE_BASE = 'https://birria-corp.github.io/truthsayer/';
+const PLAY_HASH = '#/play/';
+
+// Public id = first 20 hex of sha256('truthsayer-pub-v1:' + docId). Must match
+// functions/lib.js. Visitors already hold the public id as s.id; admin docs hold
+// the Firestore doc id, so it is derived here.
+async function pubIdFor(docId) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('truthsayer-pub-v1:' + docId));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 20);
+}
+async function shareUrl(s) {
+  const id = s._pub ? s.id : await pubIdFor(s.id);
+  return SHARE_BASE + PLAY_HASH + encodeURIComponent(id);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e2) { return false; }
+  }
+}
+
+async function shareSegment(id) {
+  const s = (window._allSegments || []).find(x => x.id === id);
+  if (!s || !isGamePlayable(s)) { toast('This segment can\u2019t be shared yet'); return; }
+  const url = await shareUrl(s);
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'The Truthsayer \u2014 ' + s.film, text: 'Can you spot the truth? ' + s.film, url });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // user closed the share sheet
+      // any other failure: fall through to copy
+    }
+  }
+  if (await copyText(url)) toast('Link copied \u2713');
+  else toast('Copy failed: ' + url, 6000);
+}
+
+// Open the game card fresh for a segment (no preview/back button)
+function playSegment(s) {
+  _gameCurrentSegment = s;
+  _previewSourceId = null;
+  closeModalDirect();
+  showView('game');
+  renderGameCard(s);
+  document.getElementById('game-landing').style.display = 'none';
+  document.getElementById('game-playing').style.display = 'flex';
+  const exitBtn = document.getElementById('exit-preview-btn');
+  if (exitBtn) exitBtn.style.display = 'none';
+}
+
+function playHashId() {
+  if (!location.hash.startsWith(PLAY_HASH)) return null;
+  try { return decodeURIComponent(location.hash.slice(PLAY_HASH.length)); } catch (e) { return null; }
+}
+
+async function routeFromHash() {
+  const id = playHashId();
+  if (!id) return;
+  const all = window._allSegments || [];
+  let s = all.find(x => x.id === id);
+  if (!s && isAdmin()) { // admin docs are keyed by doc id; links carry the public id
+    for (const x of all) { if (await pubIdFor(x.id) === id) { s = x; break; } }
+  }
+  if (s && isGamePlayable(s)) playSegment(s);
+  else toast('That segment isn\u2019t available', 4000);
+}
+
+// Reload resolves segments; the first load after startup handles a deep link
+window._deepLinkPending = location.hash.startsWith(PLAY_HASH);
+window.addEventListener('hashchange', () => { if (playHashId()) routeFromHash(); });
 
 // ── ARCHIVE FIX ──
 function renderArchiveFull() {
@@ -2887,7 +3021,7 @@ function openModal(id) {
         <span class="modal-entry-text">${esc(e.text)}${e.isTrue ? ' ✓' : ''}</span>
       </div>
     `).join('') || '<p style="color:var(--muted);font-size:0.9rem">No entries.</p>';
-  } else if (!(s.entries || []).length) {
+  } else if (!(s.entries || []).length || !isGated(s)) {
     // Non-standard / monologue: nothing to guess
     entriesEl.innerHTML = '';
   } else {
@@ -2909,7 +3043,7 @@ function openModal(id) {
   }
 
   const optLabel = document.getElementById('modal-label-options');
-  const hasOptions = (s.variant === 'multi-round' && (s.rounds || []).length) || (s.entries || []).length;
+  const hasOptions = (s.variant === 'multi-round' && (s.rounds || []).length) || ((s.entries || []).length && (isAdminUser || isGated(s)));
   if (optLabel) optLabel.style.display = hasOptions ? '' : 'none';
 
   // Setup and Reveal — use stored fields if available, fall back to fullText
@@ -2921,7 +3055,7 @@ function openModal(id) {
   } else {
     if (setupEl) setupEl.textContent = s.setupText || '';
     // Monologues have nothing to guess, so the reveal shows immediately
-    if (revealEl) revealEl.textContent = (s.entries || []).length ? '' : (s.revealText || '');
+    if (revealEl) revealEl.textContent = isGated(s) ? '' : (s.revealText || '');
   }
 
   // Audio players in view mode
@@ -2930,11 +3064,18 @@ function openModal(id) {
   const aWrap = document.getElementById('modal-audio-a');
   if (spWrap) spWrap.innerHTML = s.specialAudioUrl ? makeAudioPlayer(s.specialAudioUrl, 'Special Audio', 'modal-special') : '';
   if (qWrap) qWrap.innerHTML = s.questionAudioUrl ? makeAudioPlayer(s.questionAudioUrl, 'Q Audio', 'modal-q') : '';
-  const showRevealNow = isAdminUser || !(s.entries || []).length;
+  const showRevealNow = isAdminUser || !isGated(s);
   if (aWrap) aWrap.innerHTML = (showRevealNow && s.revealAudioUrl) ? makeAudioPlayer(s.revealAudioUrl, 'A Audio', 'modal-a') : '';
 
   const actions = document.getElementById('modal-actions');
   actions.innerHTML = '';
+  if (isGamePlayable(s)) {
+    const shareBtn = document.createElement('button');
+    shareBtn.className = 'btn btn-secondary btn-sm';
+    shareBtn.textContent = 'Share';
+    shareBtn.onclick = () => shareSegment(id);
+    actions.appendChild(shareBtn);
+  }
   if (isAdminUser) {
     const editBtn = document.createElement('button');
     editBtn.className = 'btn btn-secondary btn-sm';
@@ -2972,30 +3113,44 @@ function selectGamePill(btn, index, segId) {
   window._gameState[segId].selected = index;
 }
 
-function submitGuess(segId) {
+async function submitGuess(segId) {
   const state = window._gameState && window._gameState[segId];
   if (!state || state.submitted) return;
   if (state.selected === null) { toast('Pick an answer first'); return; }
 
   state.submitted = true;
-  const correct = !!state.entries[state.selected]?.isTrue;
-  const trueNums = state.entries.map((e, i) => e.isTrue ? '#' + (i + 1) : null).filter(Boolean);
-  const s = (window._allSegments || []).find(x => x.id === segId);
+  const submitBtn = document.querySelector('#modal-entries .game-submit');
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Checking…'; }
+
+  // The answer is checked server-side; the client never holds isTrue.
+  let res;
+  try {
+    res = await window._callFn('checkAnswer', { id: segId, choice: state.selected });
+  } catch (e) {
+    state.submitted = false;
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit answer'; }
+    toast('Could not check answer: ' + (e.message || e), 5000);
+    return;
+  }
+  if (window._editingId !== segId) return; // modal moved to another segment
+
+  const correct = !!res.correct;
+  const trueIdx = new Set(res.correctIdx || []);
+  const trueNums = [...trueIdx].map(i => '#' + (i + 1));
 
   // Style pills — every true entry is marked correct
   const pills = document.querySelectorAll(`#game-entries-${segId} .game-pill`);
   pills.forEach((p, i) => {
     p.disabled = true;
-    if (state.entries[i]?.isTrue) p.classList.add('correct');
+    if (trueIdx.has(i)) p.classList.add('correct');
     else if (i === state.selected) p.classList.add('wrong');
   });
-  const submitBtn = document.querySelector('#modal-entries .game-submit');
   if (submitBtn) submitBtn.style.display = 'none';
 
   // Show result
   const resultEl = document.getElementById(`game-result-${segId}`);
   if (resultEl) {
-    const tail = s?.trueStory ? ' ' + esc(s.trueStory) : '';
+    const tail = res.trueStory ? ' ' + esc(res.trueStory) : '';
     resultEl.className = 'game-result show ' + (correct ? 'correct-result' : 'wrong-result');
     resultEl.innerHTML = correct
       ? `<strong>That's right!</strong>${tail}`
@@ -3004,9 +3159,9 @@ function submitGuess(segId) {
 
   // Reveal text + A audio unlock after the guess
   const revealEl = document.getElementById('modal-reveal');
-  if (revealEl && s) revealEl.textContent = s.revealText || '';
+  if (revealEl) revealEl.textContent = res.revealText || '';
   const aWrap = document.getElementById('modal-audio-a');
-  if (aWrap && s?.revealAudioUrl) aWrap.innerHTML = makeAudioPlayer(s.revealAudioUrl, 'A Audio', 'modal-a');
+  if (aWrap && res.revealAudioUrl) aWrap.innerHTML = makeAudioPlayer(res.revealAudioUrl, 'A Audio', 'modal-a');
 }
 
 
@@ -3448,6 +3603,20 @@ async function exportLibrary() {
   }
 }
 
+
+async function rebuildPublicMirror() {
+  const btn = document.getElementById('settings-rebuild-btn');
+  if (!isAdmin()) { toast('Admin only'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
+  try {
+    const r = await window._callFn('rebuildPublicSegments', {});
+    toast(`Mirror: ${r.written} written, ${r.unchanged} unchanged, ${r.deleted} not public, ${r.orphansRemoved} orphans removed`, 6000);
+  } catch (e) {
+    toast('Rebuild failed: ' + (e.message || e), 6000);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Run'; }
+  }
+}
 
 async function stripAuthorEmails() {
   if (!isAdmin()) { toast('Admin only'); return; }

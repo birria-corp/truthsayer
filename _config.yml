@@ -13,4 +13,12 @@ exclude:
   - README.md
   - CONTEXT.md
   - LOG.md
+  - functions/
+  - firebase.json
+  - .firebaserc
+  - DEPLOY.md
+  - DEPLOY-CLOUDSHELL.md
+  - PUNCHLIST.md
+  - firestore.rules
+  - storage.rules
   - segments-in-progress/

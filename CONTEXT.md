@@ -15,7 +15,7 @@
 - **Status:** Active
 - **Repo:** https://github.com/birria-corp/truthsayer
 - **Live URL:** https://birria-corp.github.io/truthsayer/
-- **Current version:** v5.4
+- **Current version:** v5.6 (v5.5 not yet live either; both ship together)
 - **Stack:** Single-file HTML, vanilla JS, Firebase Firestore + Storage + Auth, GitHub Pages
 
 ---
@@ -181,6 +181,8 @@ Note: `recordDate` is deprecated — use `airDate` only.
 
 | Version | Changes |
 |---------|---------|
+| v5.6 | Server-side answer checking: `checkAnswer` Cloud Function; visitors read sanitized `segmentsPublic` mirror (no isTrue/reveal/unaired content); `segments` admin-only; Settings → Rebuild public mirror; share links use hashed public id. Deploy per DEPLOY.md |
+| v5.5 | Share links: Share button on library card, opened segment and in-play game card (Web Share API, copy-link fallback). Deep link `#/play/<segmentId>` opens that segment's game card; works signed out. Draft/unaired/non-playable segments have no Share |
 | v5.4 | Import New and Batch Edit accept pasted JSON (array or single object, ``` fences stripped) as well as a dropped file; live validation shows segment count or the parse error before submit |
 | v5.3 | Batch Edit matches by _docId → segmentId → TS # and no longer truncates segmentId on partial rows; export includes _docId and sorts by Ep #; Builder saves segmentId; edit validation (standard = exactly one correct option); variant switch keeps options; Game and modal score multi-true variants correctly; public modal shows reveal text + A audio after a guess; monologues hide the empty guess UI; scheduled segments go live by local date everywhere (Game, filters, counts); service worker now registered and limited to same-origin GET; edit mode hides view content; Game/Archive moved inside main; public reads limited to published + scheduled; authorEmail no longer written (Settings → Remove author emails); Q/A upload rows above Special; dead code removed |
 | v5.2 | Edit modal no longer closes on outside click — only closes via ✕ or Cancel button |
@@ -207,5 +209,5 @@ Note: `recordDate` is deprecated — use `airDate` only.
 
 1. GitHub Desktop → Pull origin
 2. Copy updated files into repo folder
-3. Commit with message: `v5.4 — [description]`
+3. Commit with message: `v5.5 — [description]`
 4. Push origin → GitHub Pages auto-deploys (~2 min)

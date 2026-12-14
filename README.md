@@ -2,7 +2,7 @@
 
 A recurring segment on the podcast [Escape Hatch](https://www.escapehatch.fm). Each week, two plausible fictions and one true fact — the audience finds the truth.
 
-**Version:** 5.4
+**Version:** 5.5
 **Live:** https://birria-corp.github.io/truthsayer/
 
 ---
@@ -31,7 +31,7 @@ truthsayer/
 ├── firestore.rules     — Reference copy of segments rules (merge in console — shared project)
 ├── storage.rules       — Reference copy of Storage audio rules (merge in console)
 ├── manifest.json       — PWA manifest
-├── version.json        — { "version": "5.4" }
+├── version.json        — { "version": "5.5" }
 ├── icon.png            — App icon / tab favicon
 ├── logo-dashboard.jpg  — Library hero image
 ├── README.md
@@ -91,6 +91,8 @@ truthsayer/
 
 | Version | Changes |
 |---------|---------|
+| v5.6 | Server-side answer checking via Cloud Function; public mirror collection; segments admin-only. See DEPLOY.md |
+| v5.5 | Share links: Share button on library card, opened segment and in-play game card (Web Share API, copy-link fallback). Deep link `#/play/<segmentId>` opens that segment's game card; works signed out. Draft/unaired/non-playable segments have no Share |
 | v5.4 | Import New and Batch Edit accept pasted JSON (array or single object, ``` fences stripped) as well as a dropped file; live validation shows segment count or the parse error before submit |
 | v5.3 | Batch Edit matches by _docId → segmentId → TS # and no longer truncates segmentId on partial rows; export includes _docId and sorts by Ep #; Builder saves segmentId; edit validation (standard = exactly one correct option); variant switch keeps options; Game and modal score multi-true variants correctly; public modal shows reveal text + A audio after a guess; monologues hide the empty guess UI; scheduled segments go live by local date everywhere (Game, filters, counts); service worker now registered and limited to same-origin GET; edit mode hides view content; Game/Archive moved inside main; public reads limited to published + scheduled; authorEmail no longer written (Settings → Remove author emails); Q/A upload rows above Special; dead code removed |
 | v5.2 | Edit modal no longer closes on outside click — only closes via ✕ or Cancel button |

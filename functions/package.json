@@ -1,0 +1,14 @@
+{
+  "name": "truthsayer-functions",
+  "private": true,
+  "description": "Truthsayer server-side answer checking and public mirror",
+  "engines": { "node": "22" },
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/lib.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.3.0"
+  }
+}
