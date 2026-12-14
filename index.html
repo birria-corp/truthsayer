@@ -2062,7 +2062,6 @@
             <option value="list">List</option>
             <option value="all-true">All true</option>
             <option value="non-standard">Non-standard</option>
-            <option value="multi-round">Multi-Round</option>
           </select>
         </div>
       </div>
@@ -2116,6 +2115,7 @@
       <button class="btn btn-ghost" onclick="clearForm()">Clear</button>
       <div class="form-actions-spacer"></div>
       <button class="btn btn-secondary" onclick="saveSegment('draft')" id="btn-draft">Save draft</button>
+      <button class="btn btn-secondary" onclick="saveSegment('scheduled')" id="btn-schedule" title="Needs a future Release Date">Schedule</button>
       <button class="btn btn-primary" onclick="saveSegment('published')" id="btn-publish">Publish</button>
     </div>
   </div>
@@ -2272,6 +2272,16 @@
         <textarea class="modal-edit-textarea tall" id="edit-reveal" placeholder="Reveal question through 'Here ends the Truthsayer'"></textarea>
       </div>
 
+      <!-- Closer / True story -->
+      <div class="modal-edit-section">
+        <div class="modal-edit-section-label">Closer</div>
+        <textarea class="modal-edit-textarea" id="edit-closer" rows="2" placeholder="Closing line (optional)"></textarea>
+      </div>
+      <div class="modal-edit-section">
+        <div class="modal-edit-section-label">True story (one line, shown after a guess)</div>
+        <textarea class="modal-edit-textarea" id="edit-truestory" rows="2" placeholder="One-line summary of the true answer (optional)"></textarea>
+      </div>
+
       <!-- Playable -->
       <div class="playable-row" style="margin-bottom:0.875rem">
         <input type="checkbox" id="edit-playable">
@@ -2352,7 +2362,14 @@ window._orderBy = orderBy;
 window._serverTimestamp = serverTimestamp;
 window._deleteField = deleteField;
 
-getRedirectResult(auth).catch(() => {});
+// Redirect sign-in result. Errors used to be swallowed; now they reach the user (toast + console).
+getRedirectResult(auth).catch(err => {
+  console.error('getRedirectResult failed', err);
+  const msg = 'Sign-in failed [' + (err.code || 'error') + ']' + (err.code === 'auth/unauthorized-domain' ? ': this site is not an authorized domain in Firebase' : '');
+  window._authError = msg;
+  const show = () => { if (typeof toast === 'function') toast(msg, 9000); };
+  if (document.readyState === 'complete') show(); else window.addEventListener('load', show);
+});
 
 onAuthStateChanged(auth, user => {
   window._currentUser = user;
@@ -2436,7 +2453,7 @@ window._removeSegmentLocal = function(id) {
 </script>
 
 <script>
-const APP_VERSION = '6.0';
+const APP_VERSION = '6.1';
 document.addEventListener('DOMContentLoaded', () => { if (typeof initWelcome === 'function') initWelcome(); });
 const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
 
@@ -2494,24 +2511,27 @@ function isMobile() {
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
+// Sign-in: popup on every device. Redirect sign-in from github.io to firebaseapp.com is broken by
+// third-party storage partitioning in current mobile browsers (the result never comes back), so it is
+// only a fallback when the browser refuses a popup. All errors are shown, not swallowed.
 function handleAuthClick() {
   if (window._currentUser) {
     window._signOut(window._auth).then(() => toast('Signed out'));
-  } else if (isMobile()) {
-    // Mobile: redirect works better, avoids popup blockers
-    window._signInWithRedirect(window._auth, window._provider);
-  } else {
-    // Desktop: popup works better, redirect fails on GitHub Pages / Chrome COOP
-    window._signInWithPopup(window._auth, window._provider)
-      .catch(err => {
-        if (err.code === 'auth/popup-blocked') {
-          // Fallback to redirect if popup is blocked
-          window._signInWithRedirect(window._auth, window._provider);
-        } else if (err.code !== 'auth/popup-closed-by-user') {
-          toast('Sign-in failed: ' + err.message);
-        }
-      });
+    return;
   }
+  window._signInWithPopup(window._auth, window._provider)
+    .catch(err => {
+      console.error('signInWithPopup failed', err);
+      const c = err && err.code;
+      if (c === 'auth/popup-blocked' || c === 'auth/operation-not-supported-in-this-environment') {
+        toast('Popup blocked, trying redirect sign-in\u2026', 4000);
+        window._signInWithRedirect(window._auth, window._provider).catch(e2 => toast('Sign-in failed [' + (e2.code || 'error') + ']', 9000));
+      } else if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') {
+        // user closed it; nothing to report
+      } else {
+        toast('Sign-in failed [' + (c || 'error') + ']: ' + ((err && err.message) || err), 9000);
+      }
+    });
 }
 
 // ── NAV ──
@@ -2618,8 +2638,10 @@ function isGated(s) {
 }
 // Returns an error string, or '' when the entry set is valid for the variant
 function validateEntries(variant, list) {
+  if (variant === 'multi-round') return '';
+  if ((list || []).some(e => !String(e.text || '').trim())) return 'Fill in or remove the blank option(s)';
   const trues = (list || []).filter(e => e.isTrue).length;
-  if (variant === 'non-standard' || variant === 'multi-round') return '';
+  if (variant === 'non-standard') return '';
   if (variant === 'standard' && trues !== 1) return 'Standard segments need exactly one correct option';
   if (trues === 0) return 'At least one option must be marked as correct';
   return '';
@@ -2651,7 +2673,13 @@ function updateSegmentIdPreview() {
   const slug = filmSlug(film) || 'film-title';
   const preview = ep ? `ep-${ep}-${slug}` : ts ? `ts-${ts}-${slug}` : `ep-???-${slug}`;
   const el = document.getElementById('segment-id-preview');
-  if (el) el.textContent = preview;
+  if (el) {
+    el.textContent = preview;
+    const taken = (window._allSegments || []).some(x => x.segmentId === preview);
+    el.style.color = taken ? 'var(--danger)' : '';
+    el.title = taken ? 'A segment with this ID already exists' : '';
+    if (taken) el.textContent = preview + ' (already exists)';
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -2685,8 +2713,17 @@ async function saveSegment(status) {
   const variant = document.getElementById('f-variant').value;
   const entryErr = validateEntries(variant, entries);
   if (entryErr) { toast(entryErr); return; }
+  if (status === 'scheduled') {
+    const ad = document.getElementById('f-air-date').value;
+    if (!ad || ad <= todayLocal()) { toast('Pick a future Release Date to schedule'); return; }
+  }
+  const dupEp = parseInt(document.getElementById('f-ep-num').value) || null;
+  const dupTs = parseInt(document.getElementById('f-ts-num').value) || null;
+  const dupId = buildSegmentId(dupEp, dupTs, film);
+  const dup = dupId && (window._allSegments || []).find(x => x.segmentId === dupId);
+  if (dup && !confirm('A segment with ID ' + dupId + ' already exists. Save a second copy anyway?')) return;
 
-  const btnId = status === 'draft' ? 'btn-draft' : 'btn-publish';
+  const btnId = status === 'draft' ? 'btn-draft' : status === 'scheduled' ? 'btn-schedule' : 'btn-publish';
   const btn = document.getElementById(btnId);
   btn.disabled = true;
   btn.innerHTML = '<span class="loading-spinner"></span>';
@@ -2719,7 +2756,7 @@ async function saveSegment(status) {
     };
 
     const newRef = await window._addDoc(window._collection(window._db, 'segments'), data);
-    toast(status === 'published' ? 'Segment published ✓' : 'Draft saved ✓');
+    toast(status === 'published' ? 'Segment published ✓' : status === 'scheduled' ? 'Segment scheduled ✓' : 'Draft saved ✓');
     clearForm();
     await window._reloadSegment(newRef.id);
     if (status === 'published') showView('archive');
@@ -2727,7 +2764,7 @@ async function saveSegment(status) {
     toast('Error: ' + e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = status === 'draft' ? 'Save draft' : 'Publish';
+    btn.textContent = status === 'draft' ? 'Save draft' : status === 'scheduled' ? 'Schedule' : 'Publish';
   }
 }
 
@@ -2752,7 +2789,7 @@ function setDashSort(field, btn) {
     dashSortDir = dashSortDir === 'desc' ? 'asc' : 'desc';
   } else {
     dashSortField = field;
-    dashSortDir = 'desc';
+    dashSortDir = field === 'film' ? 'asc' : 'desc';   // first click on Film is A-Z
   }
   document.querySelectorAll('#dash-sort-row .sort-btn').forEach(b => {
     b.classList.remove('active','asc','desc');
@@ -2802,6 +2839,7 @@ window.isAdminUser = isAdmin;
 
 window.onAuthReady = function(user) {
   updateAuthUI(user);
+  if (isAdmin()) setTimeout(maybeAutoExport, 8000);
   if (typeof renderWelcome === 'function') renderWelcome();
   if (!window._loadSegments) return;
   // Skip the reload when the auth change keeps the same admin status and data is already loaded
@@ -2838,7 +2876,7 @@ function filterArchive() {
     // Visibility: admins see all; public sees published + effectively-published scheduled
     if (!userIsAdmin) {
       if (s.status === 'draft') return false;
-      if (s.status === 'scheduled' && !isEffectivelyPublished(s)) return true; // show as coming soon
+      // scheduled-and-not-aired shows as "Coming Soon", but still obeys the status filter and search
     }
     if (f !== 'all' && effectiveStatus(s) !== f) return false;
     if (!q) return true;
@@ -3237,6 +3275,7 @@ function previewGame(id) {
   if (!s) return;
   _gameCurrentSegment = s;
   _previewSourceId = id;
+  _previewFromView = (document.querySelector('.view.active') || {}).id?.replace(/^view-/, '') || 'dashboard';
   closeModalDirect();
   showView('game');
   renderGameCard(s);
@@ -3248,9 +3287,15 @@ function previewGame(id) {
   if (exitBtn) exitBtn.style.display = 'inline-flex';
 }
 
+let _previewFromView = 'dashboard';
 function exitPreview() {
-  _previewSourceId && openModal(_previewSourceId);
+  const src = _previewSourceId;
   _previewSourceId = null;
+  if (src) {
+    // Leave the Game view (reset to its landing), return to where the preview started, then reopen the segment.
+    showView(_previewFromView && _previewFromView !== 'game' ? _previewFromView : 'dashboard');
+    openModal(src);
+  }
   const exitBtn = document.getElementById('exit-preview-btn');
   if (exitBtn) exitBtn.style.display = 'none';
 }
@@ -3579,12 +3624,22 @@ function enterEditMode(s) {
   document.getElementById('edit-variant').value = s.variant || 'standard';
   document.getElementById('edit-setup').value = s.setupText || '';
   document.getElementById('edit-reveal').value = s.revealText || '';
+  document.getElementById('edit-closer').value = s.closer || '';
+  document.getElementById('edit-truestory').value = s.trueStory || '';
   document.getElementById('edit-status').value = s.status || 'published';
   document.getElementById('edit-playable').checked = s.playable !== false;
 
   // Per-segment editor state — never carry another segment's entries/rounds
   window._editEntries = (s.entries || []).map(e => ({ ...e }));
   window._editRounds = (s.rounds || []).map(r => ({ ...r, options: (r.options || []).map(o => ({ ...o })) }));
+  // Snapshot of what the form held on open: saveEdit only rewrites text fields that actually changed.
+  window._editBase = {
+    setupText: (s.setupText || '').trim(), revealText: (s.revealText || '').trim(),
+    closer: (s.closer || '').trim(), trueStory: (s.trueStory || '').trim(),
+    variant: s.variant || 'standard',
+    entries: JSON.stringify((s.entries || []).map(e => [e.text, !!e.isTrue])),
+    ep: s.episodeNumber || null, ts: s.tsNumber || null, film: (s.film || '').trim()
+  };
   renderEditorForVariant(s.variant || 'standard');
   const variantSel = document.getElementById('edit-variant');
   variantSel.onchange = () => renderEditorForVariant(variantSel.value);
@@ -3685,22 +3740,33 @@ async function saveEdit() {
   const variant = document.getElementById('edit-variant').value;
   const entryErr = validateEntries(variant, window._editEntries);
   if (entryErr) { toast(entryErr); return; }
+  if (variant === 'multi-round' && (window._editRounds || []).some(r => (r.options || []).some(o => !String(o.text || '').trim()))) {
+    toast('Fill in or remove the blank option(s) in the rounds'); return;
+  }
 
   const btn = document.getElementById('edit-save-btn');
   btn.disabled = true;
   btn.textContent = 'Saving...';
 
+  const base = window._editBase || {};
   const epNum = parseInt(document.getElementById('edit-ep-num').value) || null;
   const tsNum = parseInt(document.getElementById('edit-ts-num').value) || null;
   const film = document.getElementById('edit-film').value.trim();
-  const segmentId = buildSegmentId(epNum, tsNum, film) || window._editingSegment?.segmentId || null;
+  // Keep the stored segmentId unless episode/TS number or film actually changed.
+  const idInputsChanged = epNum !== (base.ep || null) || tsNum !== (base.ts || null) || film !== (base.film || '');
+  const segmentId = idInputsChanged
+    ? (buildSegmentId(epNum, tsNum, film) || window._editingSegment?.segmentId || null)
+    : (window._editingSegment?.segmentId || buildSegmentId(epNum, tsNum, film) || null);
 
   try {
     const setupText = (document.getElementById('edit-setup')?.value || '').trim();
     const revealText = (document.getElementById('edit-reveal')?.value || '').trim();
+    const closer = (document.getElementById('edit-closer')?.value || '').trim();
+    const trueStory = (document.getElementById('edit-truestory')?.value || '').trim();
     const isMultiRound = variant === 'multi-round';
-    const optionsText = isMultiRound ? '' : (window._editEntries || []).map((e, i) => `#${i+1} — ${e.text}`).join('\n');
-    const fullText = isMultiRound ? setupText : [setupText, optionsText, revealText].filter(Boolean).join('\n\n');
+    const entriesNow = JSON.stringify((window._editEntries || []).map(e => [e.text, !!e.isTrue]));
+    const textChanged = setupText !== base.setupText || revealText !== base.revealText || closer !== base.closer ||
+      variant !== base.variant || (!isMultiRound && entriesNow !== base.entries);
     const ref = window._doc(window._db, 'segments', window._editingId);
     const payload = {
       tsNumber: tsNum,
@@ -3709,18 +3775,29 @@ async function saveEdit() {
       film,
       topic: document.getElementById('edit-topic').value.trim(),
       variant,
-      setupText,
-      revealText,
-      optionsText,
-      fullText,
       status: document.getElementById('edit-status').value,
       playable: document.getElementById('edit-playable').checked,
       segmentId,
       updatedAt: window._serverTimestamp()
     };
+    // Only touch these when the admin changed them, so an untouched segment keeps its stored text exactly.
+    if (setupText !== base.setupText) payload.setupText = setupText;
+    if (revealText !== base.revealText) payload.revealText = revealText;
+    if (closer !== base.closer) payload.closer = closer;
+    if (trueStory !== base.trueStory) payload.trueStory = trueStory;
+    if (textChanged) {
+      const optionsText = isMultiRound ? '' : (window._editEntries || []).map((e, i) => `#${i+1} — ${e.text}`).join('\n');
+      // closer is part of the compiled text, unless the reveal already contains it
+      const closerPart = closer && !revealText.includes(closer) ? closer : '';
+      payload.optionsText = optionsText;
+      payload.fullText = isMultiRound ? setupText : [setupText, optionsText, revealText, closerPart].filter(Boolean).join('\n\n');
+    }
     // Multi-round writes rounds and leaves entries untouched; other variants write entries
     if (isMultiRound) payload.rounds = window._editRounds || [];
-    else payload.entries = (window._editEntries || []).map(e => ({ text: e.text, isTrue: !!e.isTrue }));
+    else if (entriesNow !== base.entries || variant !== base.variant) {
+      // spread keeps any extra per-entry fields
+      payload.entries = (window._editEntries || []).map(e => ({ ...e, text: e.text, isTrue: !!e.isTrue }));
+    }
     await window._setDoc(ref, payload, { merge: true });
 
     toast('Saved ✓');
@@ -3734,6 +3811,31 @@ async function saveEdit() {
     btn.textContent = 'Save Changes';
   }
 }
+
+// Esc closes the topmost layer: settings panel, else the segment modal. While editing, Esc asks before
+// discarding the edit form; clicking outside never closes an edit in progress.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const panel = document.getElementById('settings-panel');
+  if (panel && !panel.classList.contains('hidden')) { toggleSettings(); return; }
+  const ov = document.getElementById('modal-overlay');
+  if (!ov || ov.classList.contains('hidden')) return;
+  if (document.getElementById('modal').classList.contains('editing')) {
+    if (confirm('Discard your changes?')) cancelEdit();
+    return;
+  }
+  closeModalDirect();
+});
+(function () {
+  let downOnOverlay = false;   // a drag that starts inside the modal and ends outside must not close it
+  document.addEventListener('mousedown', e => { downOnOverlay = e.target && e.target.id === 'modal-overlay'; });
+  document.addEventListener('click', e => {
+    if (!downOnOverlay || !e.target || e.target.id !== 'modal-overlay') return;
+    downOnOverlay = false;
+    if (document.getElementById('modal').classList.contains('editing')) return;
+    closeModalDirect();
+  });
+})();
 
 function closeModalDirect() {
   document.getElementById('modal-overlay').classList.add('hidden');
@@ -3803,6 +3905,11 @@ function seekAudio(id, val) {
 }
 
 // ── AUDIO UPLOAD ──
+// Returns url with a fresh &v=<time> (replacing any old v=), so a replaced file is never served from cache.
+function bustUrl(u) {
+  const base = String(u).replace(/([?&])v=\d+(&|$)/, (m, a, b) => b ? a : '').replace(/[?&]$/, '');
+  return base + (base.includes('?') ? '&' : '?') + 'v=' + Date.now();
+}
 async function uploadAudio(event, type) {
   const file = event.target.files[0];
   if (!file) return;
@@ -3822,7 +3929,8 @@ async function uploadAudio(event, type) {
     const S = await window._loadStorage();
     const ref = S.ref(S.storage, path);
     await S.uploadBytes(ref, file);
-    const url = await S.getDownloadURL(ref);
+    // Same path + same token = browsers keep serving the old file after a replace. A changing &v= makes the URL new.
+    const url = bustUrl(await S.getDownloadURL(ref));
 
     // Write URL back to Firestore
     const field = type === 'question' ? 'questionAudioUrl' : type === 'reveal' ? 'revealAudioUrl' : 'specialAudioUrl';
@@ -4000,10 +4108,34 @@ function watchForUpdates() {
   }, 4000);
 }
 window.addEventListener('load', watchForUpdates);
+// Long-lived tab/PWA: look again when it comes back to the foreground after an hour or more.
+let _lastVersionCheck = Date.now();
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || Date.now() - _lastVersionCheck < 60 * 60 * 1000) return;
+  _lastVersionCheck = Date.now();
+  try {
+    const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const data = await res.json();
+    if (data.version && data.version !== APP_VERSION) showUpdateBar(data.version);
+  } catch (_) {}
+});
+
+// ── AUTO BACKUP (v6.1) ──
+// Admin only. On load, if the last JSON export (manual or auto) is 4+ days old, download one.
+const AUTO_EXPORT_DAYS = 4;
+let _autoExportTried = false;
+function maybeAutoExport() {
+  if (_autoExportTried || !isAdmin()) return;
+  _autoExportTried = true;
+  let last = 0;
+  try { last = parseInt(localStorage.getItem('TS_lastExport') || '0', 10) || 0; } catch (_) { return; }
+  if (Date.now() - last < AUTO_EXPORT_DAYS * 86400000) return;
+  exportLibrary(true);
+}
 
 // ── LIBRARY EXPORT ──
-async function exportLibrary() {
-  if (!window._currentUser) { toast('Sign in to export'); return; }
+async function exportLibrary(auto) {
+  if (!window._currentUser) { if (!auto) toast('Sign in to export'); return; }
 
   const btn = document.getElementById('settings-export-btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Exporting...'; }
@@ -4032,9 +4164,10 @@ async function exportLibrary() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 
-    toast('Library exported — ' + segments.length + ' segments ✓');
+    try { localStorage.setItem('TS_lastExport', String(Date.now())); } catch (_) {}
+    toast((auto ? 'Auto-backup saved — ' : 'Library exported — ') + segments.length + ' segments ✓');
   } catch(e) {
-    toast('Export failed: ' + e.message);
+    toast((auto ? 'Auto-backup failed: ' : 'Export failed: ') + e.message);
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Download'; }
   }

@@ -15,7 +15,7 @@
 - **Status:** Active
 - **Repo:** https://github.com/birria-corp/truthsayer
 - **Live URL:** https://birria-corp.github.io/truthsayer/
-- **Current version:** v6.0
+- **Current version:** v6.1
 - **Stack:** Single-file HTML, vanilla JS, Firebase Firestore + Storage + Auth, GitHub Pages
 
 ---
@@ -119,10 +119,23 @@
 - Set via `node set-cors.js --key ./serviceAccountKey.json` from `Desktop\FirebaseLoad\`
 - Allows PUT/POST from `https://birria-corp.github.io`
 
-### Modal Close Behavior (v5.2)
-- `onclick="closeModal(event)"` removed from `.modal-overlay` div
-- Modal closes only via ✕ button (`closeModalDirect()`) or Cancel button in edit mode
-- Prevents accidental loss of unsaved edits when clicking in overlay padding area
+### Modal Close Behavior (v5.2, revised v6.1)
+- v5.2 removed `onclick` on the overlay so an edit is never lost by a stray click.
+- v6.1: Esc and a click on the dark overlay close the segment modal in view mode. In edit mode outside click is ignored and Esc asks "Discard your changes?" (then returns to view mode). Esc also closes the Settings panel first if open.
+
+### Edit data rules (v6.1)
+- Edit form has Closer and True story fields. `saveEdit` snapshots the segment on open (`_editBase`) and only writes setupText/revealText/closer/trueStory/optionsText/fullText/entries when they changed. fullText = setup + options + reveal + closer (closer skipped if reveal already contains it).
+- Stored `segmentId` kept unless episode/TS number or film changed.
+- Blank option text blocked (`validateEntries`, plus multi-round rounds).
+- Builder: Multi-Round not offered (no rounds editor); Schedule needs a future Release Date; duplicate segmentId asks confirm.
+- Audio uploads append `&v=<ms>` (`bustUrl`) to the stored URL. Reveal audio is re-signed per guess by `checkAnswer`, so it never goes stale.
+
+### Sign-in (v6.1)
+- Popup on all devices; redirect only if popup blocked/unsupported. Cause of the mobile failure: redirect sign-in from github.io via firebaseapp.com loses its result under third-party storage partitioning (Safari ITP, Chrome). Errors are shown in a toast with the Firebase error code.
+- Durable fix if popup still fails on a phone: serve the app from Firebase Hosting (same-origin authDomain), see DEPLOY-v6.1.md.
+
+### Auto backup (v6.1)
+- Admin only, 8 s after sign-in on load: if `TS_lastExport` is missing or 4+ days old, `exportLibrary(true)` downloads the JSON and stamps it (manual export stamps too).
 
 ---
 
@@ -180,7 +193,7 @@ Note: `recordDate` is deprecated — use `airDate` only.
 - Paste the v5.3 `segments` read rule into Firebase console (after deploying v5.3 — the old open rule still accepts the new query)
 - Run Settings → Remove author emails once
 - Confirm in DevTools → Application that sw.js registers on the live site
-- v6.0 deploy: follow DEPLOY-v6.0.md; after pushing, reload twice (stale-while-revalidate shows the old page once)
+- v6.1 deploy: follow DEPLOY-v6.1.md (website only). v6.0 deploy: DEPLOY-v6.0.md; after pushing, reload twice (stale-while-revalidate shows the old page once)
 - Service worker kill switches: open `.../truthsayer/?nosw=1` on a device stuck on a bad version; or put `"killSW": true` in version.json for one deploy
 
 ---
@@ -190,6 +203,7 @@ Note: `recordDate` is deprecated — use `airDate` only.
 | Version | Changes |
 |---------|---------|
 | v6.0 | Performance release, no feature changes. Smaller images (icon 512/192/96, maskable 192/512, WebP library logo with JPG fallback). Firestore persistent cache: repeat visits paint from cache, then the server read replaces it; admin saves reload only the changed doc; auth changes with the same admin status skip the reload. Firebase Storage SDK loads on first upload only; modulepreload hints for app/auth/firestore. Search debounced (150 ms) with a precomputed lowercase string per segment; `content-visibility:auto` on cards. Service worker: stale-while-revalidate for the page, no skipWaiting, no hardcoded paths, tolerant precache, kill switches (`?nosw=1`, `killSW` in version.json). In-app Update bar when version.json is newer. Manifest has separate any/maskable icons |
+| v6.1 | Functional fixes, website only. Coming Soon cards obey search and status filter; Edit now shows Closer and True story and keeps closer in fullText, and only rewrites text fields you changed (untouched segments save byte-identical, stored segmentId kept unless ep/TS/film changed); blank answer options blocked (Builder, Edit); Builder: Schedule button, Multi-Round removed (use Edit), warning on duplicate segmentId; Esc and outside-click close the segment modal (outside click ignored while editing, Esc asks first); exitPreview returns to the Library; replaced Q/special audio gets a `&v=` cache-buster; Film sort first click A-Z; update check also on tab refocus after 1 h (on-load check for everyone already existed in v6.0). Sign-in: popup on all devices (mobile redirect fallback only if popup blocked), real errors shown. Admin auto-backup: JSON export on load if last export is 4+ days old (`TS_lastExport`) |
 | v5.9 | Welcome Message audio is managed in the app: admin uploads it in Settings, stored at Storage `segments/welcome/welcome` (no rules change). Button hidden from visitors until it exists; transcript removed from the page; click-only play/pause. Includes everything in v5.8 |
 | v5.8 | The Game is the first tab and the landing page. Welcome Message button (click-only, plays `welcome.mp3`, transcript toggle, falls back to transcript if the file is missing; key `TS_welcomeSeen`). How to play section. Play Game renamed Play Random Segment. Search Segments box finds aired segments by episode number, TS number, film or topic. Game card gets a Search Segments button |
 | v5.7 | Share links go through the `share` Cloud Function so previews show "The Truthsayer - <film>" and the logo (og-image.jpg); drafts/unaired get generic tags |

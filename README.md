@@ -31,7 +31,7 @@ truthsayer/
 ├── firestore.rules     — Reference copy of segments rules (merge in console — shared project)
 ├── storage.rules       — Reference copy of Storage audio rules (merge in console)
 ├── manifest.json       — PWA manifest
-├── version.json        — { "version": "6.0" }
+├── version.json        — { "version": "6.1" }
 ├── icon.png            — App icon, 512 (manifest, share fallback)
 ├── icon-96.png / icon-192.png            — Header / favicon / game card / apple-touch icons
 ├── icon-maskable-192.png / -512.png      — Android maskable icons
@@ -95,6 +95,7 @@ truthsayer/
 | Version | Changes |
 |---------|---------|
 | v6.0 | Performance release, no feature changes. Smaller images (icon 512/192/96, maskable 192/512, WebP library logo with JPG fallback). Firestore persistent cache: repeat visits paint from cache, then the server read replaces it; admin saves reload only the changed doc; auth changes with the same admin status skip the reload. Firebase Storage SDK loads on first upload only; modulepreload hints for app/auth/firestore. Search debounced (150 ms) with a precomputed lowercase string per segment; `content-visibility:auto` on cards. Service worker: stale-while-revalidate for the page, no skipWaiting, no hardcoded paths, tolerant precache, kill switches (`?nosw=1`, `killSW` in version.json). In-app Update bar when version.json is newer. Manifest has separate any/maskable icons |
+| v6.1 | Functional fixes, website only. Coming Soon cards obey search and status filter; Edit now shows Closer and True story and keeps closer in fullText, and only rewrites text fields you changed (untouched segments save byte-identical, stored segmentId kept unless ep/TS/film changed); blank answer options blocked (Builder, Edit); Builder: Schedule button, Multi-Round removed (use Edit), warning on duplicate segmentId; Esc and outside-click close the segment modal (outside click ignored while editing, Esc asks first); exitPreview returns to the Library; replaced Q/special audio gets a `&v=` cache-buster; Film sort first click A-Z; update check also on tab refocus after 1 h (on-load check for everyone already existed in v6.0). Sign-in: popup on all devices (mobile redirect fallback only if popup blocked), real errors shown. Admin auto-backup: JSON export on load if last export is 4+ days old (`TS_lastExport`) |
 | v5.9 | Welcome Message audio is managed in the app: admin uploads it in Settings, stored at Storage `segments/welcome/welcome` (no rules change). Button hidden from visitors until it exists; transcript removed from the page; click-only play/pause. Includes everything in v5.8 |
 | v5.8 | The Game is the first tab and the landing page. Welcome Message button (click-only, plays `welcome.mp3`, transcript toggle, falls back to transcript if the file is missing; key `TS_welcomeSeen`). How to play section. Play Game renamed Play Random Segment. Search Segments box finds aired segments by episode number, TS number, film or topic. Game card gets a Search Segments button |
 | v5.7 | Share links use a `share` Cloud Function for per-segment link previews (film title + logo) |
