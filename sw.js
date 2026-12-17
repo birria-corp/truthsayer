@@ -1,4 +1,4 @@
-// The Truthsayer service worker (v6.1)
+// The Truthsayer service worker (v6.2)
 // Strategy:
 //   index.html / navigations / sw-register.js : stale-while-revalidate (instant load, refreshed in background).
 //   version.json, sw.js, cross-origin (Firebase, audio), non-GET, Range : not intercepted (always network).
@@ -7,7 +7,7 @@
 // "Update" bar; that button clears caches + unregisters workers and reloads (hard refresh).
 // Kill switches: add ?nosw=1 to any URL (bypasses this worker and purges it), or set
 // {"killSW": true} in version.json (the page purges workers and caches for that session).
-const CACHE_VERSION = 'truthsayer-v6.1';
+const CACHE_VERSION = 'truthsayer-v6.2';
 const SCOPE = self.registration.scope;               // e.g. https://host/truthsayer/  (no hardcoded paths)
 const INDEX = new URL('index.html', SCOPE).href;
 const MAX_STALE_MS = 3 * 24 * 60 * 60 * 1000;        // a cached page older than this is not served without trying the network first

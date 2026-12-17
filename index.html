@@ -1236,6 +1236,31 @@
   .nav-tab.admin-only { display: none; }
   .nav-tab.admin-only.visible { display: inline-block; }
 
+  /* ── EVENT PAGE (v6.2) ── hidden tab: shown to admin, or to a visitor who arrived via #/event ── */
+  .nav-tab.event-tab { display: none; }
+  .nav-tab.event-tab.visible { display: inline-block; }
+  .ev-wrap { width: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1.25rem; padding: 0.5rem 0 2rem; text-align: center; }
+  .ev-logo { width: 128px; height: 128px; object-fit: contain; border-radius: 12px; }
+  .ev-title { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.25; color: var(--gold); letter-spacing: 0.04em; overflow-wrap: anywhere; }
+  .ev-audio-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.7rem;
+    width: 100%; max-width: 420px; min-height: 56px; padding: 0.75rem 1.5rem; border-radius: 999px; cursor: pointer;
+    background: var(--gold-bg); color: var(--gold); border: 1px solid var(--gold-dim);
+    font-family: var(--font-body); font-size: 1.05rem; font-weight: 600;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  .ev-audio-btn:hover { border-color: var(--gold); }
+  .ev-audio-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .ev-audio-btn[aria-pressed="true"] { background: var(--gold); color: #0d0d0d; }
+  .ev-text { width: 100%; text-align: left; font-size: 1.05rem; line-height: 1.65; color: var(--text); overflow-wrap: anywhere; }
+  .ev-text p { margin: 0 0 1rem; }
+  .ev-text p:last-child { margin-bottom: 0; }
+  .ev-go { width: 100%; max-width: 420px; min-height: 56px; justify-content: center; font-size: 1.1rem; touch-action: manipulation; }
+  .ev-outline { background: transparent; color: var(--gold); border-color: var(--gold-dim); }
+  .ev-outline:hover { border-color: var(--gold); opacity: 1; }
+  .ev-wrap .ev-text { text-align: center; }
+  @media (max-width: 600px) { .ev-wrap { gap: 1.1rem; } .ev-title { font-size: 1.35rem; } }
+
 
   /* ── SETTINGS PANEL ── */
   .settings-panel {
@@ -1871,6 +1896,7 @@
   <button class="nav-tab" onclick="showView('dashboard')" id="tab-dashboard">The Library</button>
   <button class="nav-tab admin-only" onclick="showView('archive')" id="tab-archive">Archive</button>
   <button class="nav-tab admin-only" onclick="showView('new-segment')" id="tab-new">Segment Builder</button>
+  <button class="nav-tab event-tab" onclick="showView('event')" id="tab-event">Event</button>
 </nav>
 
 <main id="app-main">
@@ -1929,6 +1955,19 @@
         <input type="file" class="audio-upload-input" id="welcome-file-input" accept=".m4a,.mp3,.wav" onchange="uploadWelcomeAudio(event)">
         <button class="btn btn-secondary btn-sm" id="welcome-upload-btn" onclick="document.getElementById('welcome-file-input').click()">Upload audio</button>
         <div id="welcome-admin-player" style="width:100%"></div>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-label">Event Page</div>
+      <div class="settings-row" style="flex-wrap:wrap">
+        <div class="settings-row-info">
+          <div class="settings-row-title">Event audio</div>
+          <div class="settings-row-sub" id="event-admin-status">Checking…</div>
+        </div>
+        <input type="file" class="audio-upload-input" id="event-file-input" accept=".m4a,.mp3,.wav" onchange="uploadEventAudio(event)">
+        <button class="btn btn-secondary btn-sm" id="event-upload-btn" onclick="document.getElementById('event-file-input').click()">Upload audio</button>
+        <div id="event-admin-player" style="width:100%"></div>
       </div>
     </div>
 
@@ -2120,6 +2159,36 @@
     </div>
   </div>
 
+
+  <!-- ── EVENT PAGE (v6.2) ── reached by #/event; tab hidden unless admin or arrived via that link ── -->
+  <div class="view" id="view-event">
+    <div class="ev-wrap">
+      <img src="icon-192.png" alt="The Truthsayer" class="ev-logo" width="128" height="128" decoding="async">
+      <h1 class="ev-title" id="event-title">Thank you for answering the call, Escape Hatch Voicemailers!</h1>
+
+      <button type="button" class="ev-audio-btn" id="event-btn" onclick="toggleEvent()" aria-label="Play event message" aria-pressed="false" style="display:none">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+        <span id="event-btn-label">Play Message</span>
+      </button>
+      <audio id="audio-el-event" class="audio-el" preload="none"></audio>
+      <p class="gl-note" id="event-note" role="status" style="display:none"></p>
+
+      <div class="ev-text" id="event-text">
+        <p>Want to enlist these professionals for your own podcast?</p>
+      </div>
+
+      <button type="button" class="btn btn-primary ev-go" onclick="eventEmail()">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+        Email to Enlist Them
+      </button>
+
+      <div class="ev-text">
+        <p>Or step straight into the Truthsayer Archives.</p>
+      </div>
+
+      <button type="button" class="btn ev-go ev-outline" onclick="goGameHome()">Enter the Truthsayer Archives</button>
+    </div>
+  </div>
 
   <!-- ── THE GAME ── -->
   <div class="view active" id="view-game">
@@ -2453,7 +2522,7 @@ window._removeSegmentLocal = function(id) {
 </script>
 
 <script>
-const APP_VERSION = '6.1';
+const APP_VERSION = '6.2';
 document.addEventListener('DOMContentLoaded', () => { if (typeof initWelcome === 'function') initWelcome(); });
 const ADMIN_UIDS = ['ZbRaWy2Ld5MPG0AtzyElphKWUiZ2'];
 
@@ -2501,6 +2570,7 @@ function updateAuthUI(user) {
   if (settingsBtn) {
     settingsBtn.style.display = userIsAdmin ? 'inline-block' : 'none';
   }
+  if (typeof updateEventTab === 'function') updateEventTab();
 
   // Update settings panel email
   const emailEl = document.getElementById('settings-email');
@@ -2537,17 +2607,19 @@ function handleAuthClick() {
 // ── NAV ──
 function showView(id) {
   if ((id === 'new-segment' || id === 'archive') && !isAdmin()) return;
-  if (location.hash.startsWith('#/play/')) history.replaceState(null, '', location.pathname + location.search);
+  if (id === 'event' && !eventAllowed()) return;
+  if (location.hash.startsWith('#/play/') || (id !== 'event' && location.hash.startsWith(EVENT_HASH))) history.replaceState(null, '', location.pathname + location.search);
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
   document.getElementById('view-' + id)?.classList.add('active');
   // Highlight active tab
-  const tabMap = { 'dashboard': 'tab-dashboard', 'new-segment': 'tab-new', 'archive': 'tab-archive', 'game': 'tab-game' };
+  const tabMap = { 'dashboard': 'tab-dashboard', 'new-segment': 'tab-new', 'archive': 'tab-archive', 'game': 'tab-game', 'event': 'tab-event' };
   const activeTabId = tabMap[id];
   if (activeTabId) document.getElementById(activeTabId)?.classList.add('active');
   if (id === 'new-segment') autoIncrementEpisode();
   if (id === 'archive') renderArchiveFull();
   if (id === 'game') initGame(); else pauseWelcome();
+  if (id === 'event') initEvent(); else pauseEventAudio();
 }
 
 function autoIncrementEpisode() {
@@ -2841,6 +2913,7 @@ window.onAuthReady = function(user) {
   updateAuthUI(user);
   if (isAdmin()) setTimeout(maybeAutoExport, 8000);
   if (typeof renderWelcome === 'function') renderWelcome();
+  if (isAdmin() && typeof initEvent === 'function') initEvent();
   if (!window._loadSegments) return;
   // Skip the reload when the auth change keeps the same admin status and data is already loaded
   // (e.g. a token refresh, or a visitor signing in who is not an admin).
@@ -3079,6 +3152,159 @@ function toggleWelcome() {
     else if (err && err.name !== 'AbortError') toast('The welcome audio couldn\u2019t play');
   });
 }
+
+// ── EVENT PAGE (v6.2) ──
+// A page reached by QR link: https://birria-corp.github.io/truthsayer/#/event
+// Visibility: the Event tab shows for admin, or for a visitor whose session opened the #/event link
+// (flag kept in sessionStorage so reloads and tab switches keep it). Everyone else gets no tab and no route.
+// REVERT SWITCH: set EVENT_TAB_ENABLED to false to hide the tab and disable the route everywhere.
+// Audio: one file at Storage path segments/event/event (no extension), same rule and flow as the welcome
+// message (public read, admin write via the existing segments/{doc}/{file} rule). Click-only playback.
+const EVENT_TAB_ENABLED = true;
+const EVENT_HASH = '#/event';
+const EVENT_KEY = 'TS_eventSession';
+const EVENT_META_URL = 'https://firebasestorage.googleapis.com/v0/b/zeptrack-f8720.firebasestorage.app/o/' + encodeURIComponent('segments/event/event');
+window._eventUrl = null;
+let _eventInit = null;
+
+function eventFlag() { try { return sessionStorage.getItem(EVENT_KEY) === '1'; } catch (e) { return false; } }
+function setEventFlag() { try { sessionStorage.setItem(EVENT_KEY, '1'); } catch (e) {} }
+function eventAllowed() { return EVENT_TAB_ENABLED && (isAdmin() || eventFlag()); }
+
+function updateEventTab() {
+  const tab = document.getElementById('tab-event');
+  if (!tab) return;
+  const ok = eventAllowed();
+  tab.classList.toggle('visible', ok);
+  if (!ok && document.getElementById('view-event')?.classList.contains('active')) showView('game');
+}
+
+function setEventUI(playing) {
+  const btn = document.getElementById('event-btn');
+  const lbl = document.getElementById('event-btn-label');
+  if (!btn) return;
+  btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+  btn.setAttribute('aria-label', playing ? 'Pause event message' : 'Play event message');
+  if (lbl) lbl.textContent = playing ? 'Pause Message' : 'Play Message';
+}
+
+async function fetchEventUrl() {
+  try {
+    const r = await fetch(EVENT_META_URL, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const m = await r.json();
+    return EVENT_META_URL + '?alt=media&g=' + encodeURIComponent(m.generation || Date.now());
+  } catch (e) { return null; }
+}
+
+function renderEvent() {
+  const btn = document.getElementById('event-btn');
+  const note = document.getElementById('event-note');
+  const a = document.getElementById('audio-el-event');
+  if (!btn || !a) return;
+  const url = window._eventUrl;
+  if (url) {
+    if (a.dataset.url !== url) { a.pause(); a.src = url; a.dataset.url = url; }
+    btn.style.display = 'inline-flex';
+    note.style.display = 'none';
+  } else {
+    btn.style.display = 'none';
+    if (isAdmin()) {
+      note.textContent = 'Admin note: no event audio yet. Open Settings (⚙) and upload it under Event Page. Visitors won’t see the play button until you do.';
+      note.style.display = 'block';
+    } else note.style.display = 'none';
+  }
+  renderEventAdmin();
+}
+
+function renderEventAdmin() {
+  const st = document.getElementById('event-admin-status');
+  const pl = document.getElementById('event-admin-player');
+  const up = document.getElementById('event-upload-btn');
+  if (!st) return;
+  const url = window._eventUrl;
+  st.textContent = url ? 'Uploaded. Visitors on the Event page see the play button.' : 'None yet. Upload an .mp3, .m4a or .wav.';
+  if (up) up.textContent = url ? 'Replace audio' : 'Upload audio';
+  if (pl) pl.innerHTML = url ? makeAudioPlayer(url, 'Event audio', 'event-admin') : '';
+}
+
+// Runs once (first time the Event view opens, or when an admin signs in). Visitors who never open the
+// Event page pay nothing for it.
+function initEvent() {
+  if (_eventInit) { renderEvent(); return _eventInit; }
+  const a = document.getElementById('audio-el-event');
+  if (!a) return null;
+  a.addEventListener('play', () => setEventUI(true));
+  a.addEventListener('pause', () => setEventUI(false));
+  a.addEventListener('ended', () => setEventUI(false));
+  a.addEventListener('error', () => {
+    if (!a.getAttribute('src')) return;
+    setEventUI(false);
+    toast('The audio couldn’t play');
+  });
+  _eventInit = fetchEventUrl().then(u => { window._eventUrl = u; renderEvent(); });
+  return _eventInit;
+}
+
+async function uploadEventAudio(event) {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  if (!isAdmin()) { toast('Admin only'); return; }
+  const ext = file.name.split('.').pop().toLowerCase();
+  const types = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' };
+  if (!types[ext]) { toast('Use .m4a, .mp3, or .wav'); return; }
+  const st = document.getElementById('event-admin-status');
+  if (st) st.textContent = 'Uploading…';
+  try {
+    const S = await window._loadStorage();
+    const ref = S.ref(S.storage, 'segments/event/event');
+    await S.uploadBytes(ref, file, { contentType: types[ext] });
+    window._eventUrl = await fetchEventUrl();
+    renderEvent();
+    toast('Event audio uploaded ✓');
+  } catch (e) {
+    renderEventAdmin();
+    toast('Upload failed: ' + e.message);
+  }
+}
+
+function pauseEventAudio() {
+  const a = document.getElementById('audio-el-event');
+  if (a && !a.paused) a.pause();
+}
+
+function toggleEvent() {
+  const a = document.getElementById('audio-el-event');
+  if (!a || !a.getAttribute('src')) return;
+  if (!a.paused) { a.pause(); return; }
+  // Stop any other audio so nothing overlaps
+  document.querySelectorAll('.audio-el').forEach(el => { if (el !== a) el.pause(); });
+  document.querySelectorAll('.audio-play-btn').forEach(b => { b.textContent = '▶'; });
+  const pr = a.play();
+  if (pr && pr.catch) pr.catch(err => {
+    setEventUI(false);
+    if (err && err.name === 'NotAllowedError') toast('Tap again to play');
+    else if (err && err.name !== 'AbortError') toast('The audio couldn’t play');
+  });
+}
+
+// Mail link built on tap so the address is not written in the page source (stops most scrapers).
+function eventEmail() {
+  const to = ['spencerkane7', 'gmail.com'].join('@');
+  window.location.href = 'mailto:' + to + '?subject=' + encodeURIComponent('Escape Hatch Voicemailers');
+}
+
+function routeEvent() {
+  if (!EVENT_TAB_ENABLED || !location.hash.startsWith(EVENT_HASH)) return;
+  setEventFlag();
+  updateEventTab();
+  showView('event');
+  try { document.getElementById('tab-event').scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch (e) {}
+}
+window.addEventListener('hashchange', routeEvent);
+updateEventTab();   // tab state at load: a returning flagged session shows it without needing the hash
+routeEvent();
 
 // ── GAME HOME + SEGMENT SEARCH (v5.8) ──
 // Searches only playable, aired segments (public data): episode number, TS number, film, topic.
