@@ -1,7 +1,7 @@
 rules_version = '2';
 // ─────────────────────────────────────────────────────────────────────────
 // Firestore rules for Firebase project zeptrack-f8720: the COMPLETE live
-// ruleset, copied from the console on 2026-12-23.
+// ruleset. Last changed 2026-12-23: users/ locked to the owner account.
 //
 // One ruleset covers every app on this project:
 //   segments, segmentsPublic  Truthsayer
@@ -27,10 +27,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
-    // ZepTrack and Production Stakeholder Board: each signed-in user reads and
-    // writes only their own data.
+    // ZepTrack and Production Stakeholder Board: owner only. Locked to one account
+    // 2026-12-23 so other Google accounts can't store data here. To add a user,
+    // add their uid to this condition.
     match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if request.auth != null && request.auth.uid == userId && userId == 'ZbRaWy2Ld5MPG0AtzyElphKWUiZ2';
     }
   }
 }
