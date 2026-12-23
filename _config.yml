@@ -23,3 +23,7 @@ exclude:
   - firestore.rules
   - storage.rules
   - segments-in-progress/
+  - tests/
+  - package.json
+  - package-lock.json
+  - node_modules/

@@ -1,0 +1,11 @@
+{
+  "name": "truthsayer",
+  "private": true,
+  "description": "Truthsayer test tooling. The app itself has no build step.",
+  "scripts": {
+    "test": "node tests/run.js && node --test functions/test/lib.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

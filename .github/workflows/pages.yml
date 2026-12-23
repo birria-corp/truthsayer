@@ -1,0 +1,68 @@
+# Test, then build and deploy to GitHub Pages. The deploy job runs only when every
+# gating test passes, so a failing push never goes live. Known-open bug checks are
+# reported in the test log but never block a release.
+name: Test and deploy to Pages
+
+on:
+  push:
+    branches: ["main"]
+  # Manual run from the Actions tab. Tick "skip_tests" only for an emergency
+  # deploy when a broken test (not the app) is blocking a release.
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: "Deploy without running tests (emergency only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_tests) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run tests
+        run: npm test
+
+  deploy:
+    needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      # Same Jekyll build GitHub ran for branch deploys, so _config.yml's
+      # exclude list still keeps docs, rules, functions and tests off the site.
+      - name: Build with Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./
+          destination: ./_site
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

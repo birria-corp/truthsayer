@@ -31,7 +31,7 @@ truthsayer/
 ├── firestore.rules     — Reference copy of segments rules (merge in console — shared project)
 ├── storage.rules       — Reference copy of Storage audio rules (merge in console)
 ├── manifest.json       — PWA manifest
-├── version.json        — { "version": "6.1" }
+├── version.json        — { "version": "6.3" }
 ├── icon.png            — App icon, 512 (manifest, share fallback)
 ├── icon-96.png / icon-192.png            — Header / favicon / game card / apple-touch icons
 ├── icon-maskable-192.png / -512.png      — Android maskable icons
@@ -40,7 +40,10 @@ truthsayer/
 ├── README.md
 ├── CONTEXT.md
 ├── LOG.md
-├── _config.yml
+├── _config.yml        — Jekyll settings; `exclude` keeps docs, rules, functions and tests off the site
+├── package.json        — Test tooling only (Playwright); `npm test`
+├── tests/              — Browser tests with a fake Firebase; see Testing
+├── .github/workflows/pages.yml — Test, then deploy to Pages
 ├── archive/
 └── segments-in-progress/
 ```
@@ -85,8 +88,18 @@ truthsayer/
 
 1. GitHub Desktop → **Pull origin** first
 2. Copy updated files into the repo folder
-3. Commit → Push origin (GitHub Pages deploys in ~2 min)
-4. Rules changes: paste the `segments` block into Firebase console → Firestore → Rules (don't deploy `firestore.rules` alone — ZepTrack shares the project)
+3. Commit → Push origin. GitHub Actions runs the tests, then deploys (~3–4 min). A failed test stops the deploy: check the Actions tab
+4. Optional before pushing: `npm install` once, then `npm test` runs the same tests locally
+5. Rules changes: paste the `segments` block into Firebase console → Firestore → Rules (don't deploy `firestore.rules` alone — ZepTrack shares the project)
+
+---
+
+## Testing
+
+- `tests/visitor.test.js` and `tests/admin.test.js` are gating: any failure blocks the deploy.
+- `tests/known-open.test.js` checks open PUNCHLIST bugs. They report OPEN and never block. When one reports FIXED, move it into a gating suite.
+- Tests never touch the real Firebase project: `tests/fakefb/` stands in for the Firebase SDK, and `tests/seed.js` builds the visitor data with the real `functions/lib.js`.
+- Emergency deploy without tests: Actions → Test and deploy to Pages → Run workflow → tick skip_tests.
 
 ---
 
@@ -94,6 +107,7 @@ truthsayer/
 
 | Version | Changes |
 |---------|---------|
+| v6.3 | Automatic tests and a test-gated deploy, no app changes. `npm test` runs a browser suite against a fake Firebase (visitor library, privacy of the public mirror, search and filter, game guess and reveal, share links, Event link, admin builder and edit) plus the existing server-function tests. GitHub Actions runs them on every push and deploys only when they pass; known-open punchlist bugs are reported but don't block. Pages source is now GitHub Actions. See DEPLOY-v6.3.md |
 | v6.0 | Performance release, no feature changes. Smaller images (icon 512/192/96, maskable 192/512, WebP library logo with JPG fallback). Firestore persistent cache: repeat visits paint from cache, then the server read replaces it; admin saves reload only the changed doc; auth changes with the same admin status skip the reload. Firebase Storage SDK loads on first upload only; modulepreload hints for app/auth/firestore. Search debounced (150 ms) with a precomputed lowercase string per segment; `content-visibility:auto` on cards. Service worker: stale-while-revalidate for the page, no skipWaiting, no hardcoded paths, tolerant precache, kill switches (`?nosw=1`, `killSW` in version.json). In-app Update bar when version.json is newer. Manifest has separate any/maskable icons |
 | v6.2 | Event page for a QR code. Link `#/event` opens an Event view (title, one audio play button, text, Go to The Game button). The Event tab (far right) is hidden unless the visitor arrived by that link this session (sessionStorage `TS_eventSession`) or is admin. Audio at Storage `segments/event/event`, uploaded in Settings → Event Page, click-only, hidden until uploaded, loaded only when the Event view opens. `EVENT_TAB_ENABLED` switch hides tab and route. See DEPLOY-v6.2.md |
 | v6.1 | Functional fixes, website only. Coming Soon cards obey search and status filter; Edit now shows Closer and True story and keeps closer in fullText, and only rewrites text fields you changed (untouched segments save byte-identical, stored segmentId kept unless ep/TS/film changed); blank answer options blocked (Builder, Edit); Builder: Schedule button, Multi-Round removed (use Edit), warning on duplicate segmentId; Esc and outside-click close the segment modal (outside click ignored while editing, Esc asks first); exitPreview returns to the Library; replaced Q/special audio gets a `&v=` cache-buster; Film sort first click A-Z; update check also on tab refocus after 1 h (on-load check for everyone already existed in v6.0). Sign-in: popup on all devices (mobile redirect fallback only if popup blocked), real errors shown. Admin auto-backup: JSON export on load if last export is 4+ days old (`TS_lastExport`) |

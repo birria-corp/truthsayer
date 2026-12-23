@@ -26,6 +26,7 @@ v6.1 (2026-12-14) built: functional items below marked (v6.1). v6.0 built: P1-P5
 - [ ] (add here)
 
 ## Remaining open after v6.1: 10 (partly), 14, 15, 19, 20.
+v6.3: 14, 15, 19 and 20 each have a known-open check in `tests/known-open.test.js` (reported, not gating). When fixing one, move its check into a gating suite.
 
 ## Functional review (2026-12-14, re-checked against v6.0)
 Source: first review of v5.4 (22 findings). Status: FIXED = fixed by later version, OPEN, N/A.
