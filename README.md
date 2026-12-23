@@ -28,7 +28,7 @@ truthsayer/
 ├── index.html          — PWA app (all CSS + JS inline)
 ├── sw.js               — Service worker: stale-while-revalidate page, cache-first images, same-origin GET only
 ├── sw-register.js      — Registers sw.js; `?nosw=1` kill switch (loaded by index.html)
-├── firestore.rules     — Reference copy of segments rules (merge in console — shared project)
+├── firestore.rules     — Complete live Firestore rules for project zeptrack-f8720 (all apps)
 ├── storage.rules       — Reference copy of Storage audio rules (merge in console)
 ├── manifest.json       — PWA manifest
 ├── version.json        — { "version": "6.3" }
@@ -90,7 +90,7 @@ truthsayer/
 2. Copy updated files into the repo folder
 3. Commit → Push origin. GitHub Actions runs the tests, then deploys (~3–4 min). A failed test stops the deploy: check the Actions tab
 4. Optional before pushing: `npm install` once, then `npm test` runs the same tests locally
-5. Rules changes: paste the `segments` block into Firebase console → Firestore → Rules (don't deploy `firestore.rules` alone — ZepTrack shares the project)
+5. Rules changes: edit `firestore.rules`, then paste the whole file into Firebase console → Firestore → Rules → Publish. It covers ZepTrack and Production Stakeholder Board too
 
 ---
 

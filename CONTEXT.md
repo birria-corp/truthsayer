@@ -107,7 +107,7 @@
 - Read: admin, or `resource.data.status in ['published','scheduled']`
 - Write: admin UID only
 - Public client query uses `where('status','in',['published','scheduled'])` to match — rules are not filters
-- **Shared project:** zeptrack-f8720 also hosts ZepTrack. Never deploy `firestore.rules` / `storage.rules` alone — merge the `segments` blocks in the console
+- **Shared project:** zeptrack-f8720 also hosts ZepTrack. `firestore.rules` is the complete live ruleset for every app (paste whole); `storage.rules` covers Truthsayer only, so merge its block in the console
 
 ### Bulk Import / Batch Edit (v5.3)
 - **Import New** — adds docs; skips rows whose segmentId or tsNumber already exists; fills segmentId, defaults status to draft

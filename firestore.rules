@@ -1,32 +1,36 @@
 rules_version = '2';
 // ─────────────────────────────────────────────────────────────────────────
-// Truthsayer — segments collection rules (Firebase project zeptrack-f8720)
+// Firestore rules for Firebase project zeptrack-f8720: the COMPLETE live
+// ruleset, copied from the console on 2026-12-23.
 //
-// WARNING: zeptrack-f8720 also hosts ZepTrack. Firestore has ONE ruleset per
-// database. Do NOT deploy this file on its own with the Firebase CLI — it
-// would replace ZepTrack's rules and default-deny its collections.
-// Paste the `match /segments/{segmentId}` block into the existing ruleset in
-// Firebase console → Firestore → Rules, alongside the ZepTrack matches.
+// One ruleset covers every app on this project:
+//   segments, segmentsPublic  Truthsayer
+//   users/{uid}/...           ZepTrack and Production Stakeholder Board
 //
-// v5.6: answers no longer live in a public-readable doc.
+// This file is the source of truth. To change rules, edit this file, then
+// paste the whole file into Firebase console → Firestore → Rules → Publish.
+// Keep every block: dropping one locks that app out.
+//
+// Truthsayer (v5.6): answers never live in a public-readable doc.
 //   segments        private master (isTrue, reveal text/audio, unaired content).
 //                   Admin read/write only.
 //   segmentsPublic  sanitized mirror written ONLY by the Cloud Function
 //                   (Admin SDK bypasses rules). World-readable, never writable.
 //   segmentKeys     server-only lookup; no match block = denied to clients.
-// Answer checking is the checkAnswer Cloud Function (see functions/).
 // ─────────────────────────────────────────────────────────────────────────
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isTruthsayerAdmin() {
-      return request.auth != null && request.auth.uid == 'ZbRaWy2Ld5MPG0AtzyElphKWUiZ2';
-    }
     match /segments/{segmentId} {
-      allow read, write: if isTruthsayerAdmin();
+      allow read, write: if request.auth != null && request.auth.uid == 'ZbRaWy2Ld5MPG0AtzyElphKWUiZ2';
     }
     match /segmentsPublic/{pubId} {
       allow read: if true;
       allow write: if false;
+    }
+    // ZepTrack and Production Stakeholder Board: each signed-in user reads and
+    // writes only their own data.
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
   }
 }
